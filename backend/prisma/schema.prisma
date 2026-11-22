@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  full_name     String
+  email         String   @unique
+  phone         String?
+  password_hash String
+  role          String   @default("CONSULTANT") // ADMIN, CONSULTANT, CUSTOMER
+  branch_id     String?
+  avatar_url    String?
+  kvkk_consent  Boolean  @default(true)
+  created_at    DateTime @default(now())
+
+  // Relations
+  vehicles_created  Vehicle[]      @relation("ConsultantVehicles")
+  vehicles_approved Vehicle[]      @relation("ApprovedVehicles")
+  customers         Customer[]     @relation("ConsultantCustomers")
+  appointments      Appointment[]  @relation("ConsultantAppointments")
+  valuations        ValuationAiLog[] @relation("UserValuations")
+
+  @@map("users")
+}
+
+model Vehicle {
+  id                     String   @id @default(uuid())
+  plate                  String   @unique
+  vin                    String   @unique
+  brand                  String
+  series_model           String
+  year                   Int
+  km                     Int
+  fuel_type              String
+  transmission           String
+  body_type              String?
+  color                  String?
+  price                  Float
+  cost_price             Float?
+  status                 String   @default("PENDING_APPROVAL") // DRAFT, PENDING_APPROVAL, ACTIVE, RESERVED, SOLD, ARCHIVED
+  acquisition_type       String?  @default("OWN") // OWN, CONSIGNMENT, TRADE_IN
+  damage_status          String?  @default("Hatasız / Boyasız")
+  tramer_amount          Float    @default(0)
+  inspection_valid_until String?
+  cover_image_url        String?
+  images_json            String?
+  consultant_id          String?
+  approved_by            String?
+  created_at             DateTime @default(now())
+
+  // Relations
+  consultant        User?          @relation("ConsultantVehicles", fields: [consultant_id], references: [id])
+  approver          User?          @relation("ApprovedVehicles", fields: [approved_by], references: [id])
+  appointments      Appointment[]
+  contracts         Contract[]
+  interested_buyers Customer[]     @relation("VehicleInterestedBuyers")
+  valuation_logs    ValuationAiLog[]
+
+  @@map("vehicles")
+}
+
+model Customer {
+  id                    String   @id @default(uuid())
+  full_name             String
+  tc_tax_no             String?
+  phone                 String
+  email                 String?
+  customer_type         String   @default("BUYER") // BUYER, SELLER, TRADE_IN, FLEET
+  lead_status           String   @default("POTENTIAL") // POTENTIAL, CREDIT_STAGE, NEGOTIATION, CLOSED
+  interested_vehicle_id String?
+  budget_min            Float?
+  budget_max            Float?
+  notes                 String?
+  consultant_id         String?
+  is_archived           Boolean  @default(false)
+  last_contact_at       DateTime @default(now())
+
+  // Relations
+  interested_vehicle Vehicle?      @relation("VehicleInterestedBuyers", fields: [interested_vehicle_id], references: [id])
+  consultant         User?         @relation("ConsultantCustomers", fields: [consultant_id], references: [id])
+  appointments       Appointment[]
+
+  @@map("customers")
+}
+
+model Appointment {
+  id               String   @id @default(uuid())
+  appointment_date String
+  appointment_time String
+  type             String   @default("TEST_DRIVE") // TEST_DRIVE, APPRAISAL, DELIVERY, CONTRACT
+  status           String   @default("SCHEDULED") // SCHEDULED, COMPLETED, CANCELLED
+  vehicle_id       String?
+  customer_id      String
+  consultant_id    String
+  notes            String?
+  created_at       DateTime @default(now())
+
+  // Relations
+  vehicle    Vehicle?  @relation(fields: [vehicle_id], references: [id])
+  customer   Customer  @relation(fields: [customer_id], references: [id])
+  consultant User      @relation("ConsultantAppointments", fields: [consultant_id], references: [id])
+
+  @@map("appointments")
+}
+
+model Contract {
+  id             String   @id @default(uuid())
+  contract_no    String   @unique
+  contract_type  String   @default("SALE") // SALE, CONSIGNMENT, DEPOSIT
+  seller_name    String   @default("ZAYN Otomotiv Tic. Ltd. Şti.")
+  seller_tax_tc  String   @default("9870123456")
+  buyer_name     String
+  buyer_tc       String
+  vehicle_id     String
+  total_price    Float
+  payment_method String   @default("EFT") // CASH, EFT, CREDIT, OTHER
+  deposit_amount Float    @default(0)
+  delivery_date  String
+  status         String   @default("DRAFT") // DRAFT, SIGNED, ARCHIVED
+  pdf_url        String?
+  created_at     DateTime @default(now())
+
+  // Relations
+  vehicle Vehicle @relation(fields: [vehicle_id], references: [id])
+
+  @@map("contracts")
+}
+
+model ValuationAiLog {
+  id                String   @id @default(uuid())
+  vehicle_id        String?
+  user_id           String?
+  estimated_min     Float?
+  estimated_avg     Float?
+  estimated_max     Float?
+  demand_index      Float?
+  ai_summary_note   String?
+  chat_history_json String?
+  created_at        DateTime @default(now())
+
+  // Relations
+  vehicle Vehicle? @relation(fields: [vehicle_id], references: [id])
+  user    User?    @relation("UserValuations", fields: [user_id], references: [id])
+
+  @@map("valuations_ai_logs")
+}

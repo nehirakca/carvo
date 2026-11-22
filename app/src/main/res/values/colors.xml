@@ -2,4 +2,13 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="carvo_navy_primary">#FF1B263B</color>
+    <color name="carvo_navy_dark">#FF0D1B2A</color>
+    <color name="carvo_gold_accent">#FFC59B27</color>
+    <color name="carvo_background">#FFF4F6F9</color>
+    <color name="carvo_card_surface">#FFFFFFFF</color>
+    <color name="carvo_success_green">#FF16A34A</color>
+    <color name="carvo_warning_orange">#FFEA580C</color>
+    <color name="carvo_text_primary">#FF1B263B</color>
+    <color name="carvo_text_secondary">#FF64748B</color>
 </resources>
