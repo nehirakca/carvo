@@ -116,21 +116,15 @@ fun SplashScreen(
                 .scale(scaleAnim.value)
                 .alpha(alphaAnim.value)
         ) {
-            // CARVO APP LOGOSU
-            Box(
+            // CARVO APP LOGOSU (Tam sığdırılmış ve kırpılmasız)
+            Image(
+                painter = painterResource(id = R.drawable.carvo_app_logo),
+                contentDescription = "Carvo Logo",
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
-                    .height(210.dp)
-                    .clip(RoundedCornerShape(20.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.carvo_app_logo),
-                    contentDescription = "Carvo Logo",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                    .aspectRatio(1024f / 571f)
+            )
 
             Spacer(modifier = Modifier.height(28.dp))
 

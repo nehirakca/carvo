@@ -67,9 +67,67 @@ class CarvoViewModel : ViewModel() {
     private val _isLoadingContracts = MutableStateFlow(false)
     val isLoadingContracts: StateFlow<Boolean> = _isLoadingContracts.asStateFlow()
 
+    // 6. Satış Danışmanları State
+    private val _consultants = MutableStateFlow<List<User>>(emptyList())
+    val consultants: StateFlow<List<User>> = _consultants.asStateFlow()
+
     init {
         // Oturum aç ve verileri çek
         loginAsAdmin()
+    }
+
+    fun login(email: String, pass: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.authApi.login(LoginRequest(email.trim(), pass))
+                if (response.success && response.data != null) {
+                    RetrofitClient.authToken = response.data.token
+                    _currentUser.value = response.data.user
+                    loadAllData()
+                    onResult(true, "Giriş başarılı. Hoş geldiniz!")
+                } else {
+                    onResult(false, response.message ?: "Hatalı e-posta veya şifre.")
+                }
+            } catch (e: Exception) {
+                onResult(false, "Bağlantı hatası: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun register(request: RegisterRequest, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.authApi.register(request)
+                if (response.success && response.data != null) {
+                    RetrofitClient.authToken = response.data.token
+                    _currentUser.value = response.data.user
+                    loadAllData()
+                    onResult(true, "Hesabınız başarıyla oluşturuldu!")
+                } else {
+                    onResult(false, response.message ?: "Hesap oluşturulamadı.")
+                }
+            } catch (e: Exception) {
+                onResult(false, "Hata: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun logout() {
+        RetrofitClient.authToken = null
+        _currentUser.value = null
+    }
+
+    fun fetchConsultants() {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.authApi.getConsultants()
+                if (response.success && response.data != null) {
+                    _consultants.value = response.data
+                }
+            } catch (e: Exception) {
+                // Fallback mock consultants if network fails
+            }
+        }
     }
 
     fun loginAsAdmin() {
@@ -98,6 +156,7 @@ class CarvoViewModel : ViewModel() {
     }
 
     fun loadAllData() {
+        fetchConsultants()
         fetchVehicles()
         fetchCustomers()
         fetchAppointments()

@@ -32,6 +32,15 @@ data class LoginRequest(
     @SerializedName("password") val password: String
 )
 
+data class RegisterRequest(
+    @SerializedName("full_name") val fullName: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("password") val password: String,
+    @SerializedName("phone") val phone: String?,
+    @SerializedName("role") val role: String?,
+    @SerializedName("branch_id") val branchId: String?
+)
+
 data class LoginResponse(
     @SerializedName("token") val token: String,
     @SerializedName("user") val user: User
@@ -50,6 +59,9 @@ data class Vehicle(
     @SerializedName("transmission") val transmission: String,
     @SerializedName("body_type") val bodyType: String?,
     @SerializedName("color") val color: String?,
+    @SerializedName("engine_power_hp") val enginePowerHp: Int? = null,
+    @SerializedName("engine_capacity_cc") val engineCapacityCc: Int? = null,
+    @SerializedName("traction") val traction: String? = null,
     @SerializedName("price") val price: Double,
     @SerializedName("cost_price") val costPrice: Double?,
     @SerializedName("status") val status: String, // DRAFT, PENDING_APPROVAL, ACTIVE, RESERVED, SOLD, ARCHIVED
@@ -86,6 +98,9 @@ data class CreateVehicleRequest(
     @SerializedName("transmission") val transmission: String,
     @SerializedName("body_type") val bodyType: String?,
     @SerializedName("color") val color: String?,
+    @SerializedName("engine_power_hp") val enginePowerHp: Int? = null,
+    @SerializedName("engine_capacity_cc") val engineCapacityCc: Int? = null,
+    @SerializedName("traction") val traction: String? = null,
     @SerializedName("price") val price: Double,
     @SerializedName("cost_price") val costPrice: Double?,
     @SerializedName("acquisition_type") val acquisitionType: String?,

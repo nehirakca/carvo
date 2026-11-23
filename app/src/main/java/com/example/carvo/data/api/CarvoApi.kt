@@ -9,6 +9,14 @@ interface AuthApi {
         @Body request: LoginRequest
     ): ApiResponse<LoginResponse>
 
+    @POST("auth/register")
+    suspend fun register(
+        @Body request: RegisterRequest
+    ): ApiResponse<LoginResponse>
+
+    @GET("auth/consultants")
+    suspend fun getConsultants(): ApiResponse<List<User>>
+
     @GET("auth/me")
     suspend fun getMe(
         @Header("Authorization") token: String

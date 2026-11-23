@@ -22,6 +22,10 @@ sealed class Screen(val route: String) {
         fun createRoute(vehicleId: String? = null) = if (vehicleId != null) "create_appointment?vehicleId=$vehicleId" else "create_appointment"
     }
     object CreateContract : Screen("create_contract")
+    object Auth : Screen("auth")
+    object VehicleDetail : Screen("vehicle_detail/{vehicleId}") {
+        fun createRoute(vehicleId: String) = "vehicle_detail/$vehicleId"
+    }
 
     // Geliştirici 2 (Paket B) Rotaları
     object Valuation : Screen("valuation")
@@ -65,7 +69,40 @@ fun CarvoNavGraph(
             PortfolioScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToAddListing = { navController.navigate(Screen.AddListing.route) }
+                onNavigateToAddListing = { navController.navigate(Screen.AddListing.route) },
+                onNavigateToVehicleDetail = { vehicleId ->
+                    navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))
+                }
+            )
+        }
+
+        // 2.1 ARAÇ DETAY EKRANI (Hasar, Tramer, Ekspertiz ve Özellikler)
+        composable(
+            route = Screen.VehicleDetail.route,
+            arguments = listOf(
+                navArgument("vehicleId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val vehicleId = backStackEntry.arguments?.getString("vehicleId") ?: ""
+            VehicleDetailScreen(
+                vehicleId = vehicleId,
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToAppointment = { vId ->
+                    navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                },
+                onNavigateToContract = {
+                    navController.navigate(Screen.CreateContract.route)
+                }
+            )
+        }
+
+        // 2.2 GİRİŞ YAP & HESAP EKLE EKRANI
+        composable(Screen.Auth.route) {
+            AuthScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onAuthSuccess = { navController.popBackStack() }
             )
         }
 

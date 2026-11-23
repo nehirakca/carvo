@@ -90,7 +90,9 @@ fun HomeScreen(
                         selected = selectedBottomTab == index,
                         onClick = {
                             selectedBottomTab = index
-                            if (index != 0) {
+                            if (index == 4) {
+                                onNavigate("auth")
+                            } else if (index != 0) {
                                 Toast.makeText(context, "$label sekmesi seçildi", Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -147,8 +149,8 @@ fun HomeScreen(
                                 contentDescription = "Carvo Logo",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
-                                    .height(42.dp)
-                                    .width(130.dp)
+                                    .height(46.dp)
+                                    .aspectRatio(1024f / 571f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -159,33 +161,64 @@ fun HomeScreen(
                             )
                         }
 
-                        // Rol Değiştirici Buton (ADMIN / CONSULTANT)
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (currentUser?.role == "ADMIN") CarvoGoldAccent else CarvoNavyLight,
-                            modifier = Modifier.clickable {
-                                val nextRole = if (currentUser?.role == "ADMIN") "CONSULTANT" else "ADMIN"
-                                viewModel.switchUserRole(nextRole)
-                                Toast.makeText(context, "Rol değiştirildi: $nextRole", Toast.LENGTH_SHORT).show()
-                            }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            // Giriş / Hesap Ekle Butonu
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = CarvoNavyLight,
+                                modifier = Modifier.clickable { onNavigate("auth") }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
-                                    contentDescription = "Rol",
-                                    tint = if (currentUser?.role == "ADMIN") CarvoNavyDark else CarvoCardSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = currentUser?.role ?: "ADMIN",
-                                    color = if (currentUser?.role == "ADMIN") CarvoNavyDark else CarvoCardSurface,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Login,
+                                        contentDescription = "Giriş Yap / Hesap Ekle",
+                                        tint = CarvoGoldAccent,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Giriş / Hesap",
+                                        color = CarvoCardSurface,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Rol Değiştirici Buton (ADMIN / CONSULTANT)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (currentUser?.role == "ADMIN") CarvoGoldAccent else CarvoNavyLight,
+                                modifier = Modifier.clickable {
+                                    val nextRole = if (currentUser?.role == "ADMIN") "CONSULTANT" else "ADMIN"
+                                    viewModel.switchUserRole(nextRole)
+                                    Toast.makeText(context, "Rol değiştirildi: $nextRole", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AdminPanelSettings,
+                                        contentDescription = "Rol",
+                                        tint = if (currentUser?.role == "ADMIN") CarvoNavyDark else CarvoCardSurface,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = currentUser?.role ?: "ADMIN",
+                                        color = if (currentUser?.role == "ADMIN") CarvoNavyDark else CarvoCardSurface,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

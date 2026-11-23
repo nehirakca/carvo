@@ -91,4 +91,93 @@ router.get('/me', authenticateToken, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
+// POST /api/auth/register (Hesap Ekle / Kayıt Ol)
+router.post('/register', async (req, res: Response) => {
+  try {
+    const { full_name, email, password, phone, role, branch_id } = req.body;
+
+    if (!full_name || !email || !password) {
+      return sendError(res, 'Ad Soyad, E-posta ve şifre zorunludur.', 400);
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const existing = await prisma.user.findUnique({
+      where: { email: cleanEmail },
+    });
+
+    if (existing) {
+      return sendError(res, 'Bu e-posta adresiyle kayıtlı bir hesap zaten mevcut.', 400);
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const validRole = role && ['ADMIN', 'CONSULTANT', 'CUSTOMER'].includes(role) ? role : 'CUSTOMER';
+
+    const newUser = await prisma.user.create({
+      data: {
+        full_name: full_name.trim(),
+        email: cleanEmail,
+        password_hash: hashedPassword,
+        phone: phone ? phone.trim() : null,
+        role: validRole,
+        branch_id: branch_id || 'CRV-MERKEZ-01',
+        avatar_url: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80`,
+      },
+    });
+
+    const payload = {
+      id: newUser.id,
+      email: newUser.email,
+      role: newUser.role,
+      full_name: newUser.full_name,
+    };
+
+    const token = generateToken(payload);
+
+    return sendSuccess(
+      res,
+      {
+        token,
+        user: {
+          id: newUser.id,
+          full_name: newUser.full_name,
+          email: newUser.email,
+          phone: newUser.phone,
+          role: newUser.role,
+          branch_id: newUser.branch_id,
+          avatar_url: newUser.avatar_url,
+          created_at: newUser.created_at,
+        },
+      },
+      'Hesap başarıyla oluşturuldu ve giriş yapıldı',
+      201
+    );
+  } catch (error: any) {
+    console.error('Register error:', error);
+    return sendError(res, 'Hesap oluşturulamadı: ' + error.message, 500);
+  }
+});
+
+// GET /api/auth/consultants (Danışmanları Listele)
+router.get('/consultants', async (req, res: Response) => {
+  try {
+    const consultants = await prisma.user.findMany({
+      where: { role: 'CONSULTANT' },
+      select: {
+        id: true,
+        full_name: true,
+        email: true,
+        phone: true,
+        role: true,
+        branch_id: true,
+        avatar_url: true,
+      },
+      orderBy: { full_name: 'asc' },
+    });
+
+    return sendSuccess(res, consultants, `${consultants.length} danışman listelendi`);
+  } catch (error: any) {
+    return sendError(res, 'Danışmanlar getirilemedi: ' + error.message, 500);
+  }
+});
+
 export default router;

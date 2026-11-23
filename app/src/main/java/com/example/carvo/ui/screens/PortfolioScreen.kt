@@ -2,6 +2,7 @@ package com.example.carvo.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -32,7 +33,8 @@ import java.util.Locale
 fun PortfolioScreen(
     viewModel: CarvoViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToAddListing: () -> Unit
+    onNavigateToAddListing: () -> Unit,
+    onNavigateToVehicleDetail: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val vehicles by viewModel.vehicles.collectAsState()
@@ -241,6 +243,7 @@ fun PortfolioScreen(
                         VehicleCard(
                             vehicle = vehicle,
                             isAdmin = currentUser?.role == "ADMIN",
+                            onClick = { onNavigateToVehicleDetail(vehicle.id) },
                             onApprove = {
                                 viewModel.approveVehicle(vehicle.id) { success, msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -258,13 +261,16 @@ fun PortfolioScreen(
 fun VehicleCard(
     vehicle: Vehicle,
     isAdmin: Boolean,
+    onClick: () -> Unit,
     onApprove: () -> Unit
 ) {
     val formatter = NumberFormat.getNumberInstance(Locale("tr", "TR"))
     val formattedPrice = "${formatter.format(vehicle.price)} ₺"
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
@@ -343,28 +349,18 @@ fun VehicleCard(
 
             // Kart Gövdesi
             Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${vehicle.brand} ${vehicle.seriesModel}",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CarvoNavyPrimary
-                    )
-                    Text(
-                        text = formattedPrice,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = CarvoGoldAccent
-                    )
-                }
+                // 1. SATIR: Sadece Araç Başlığı (Tam genişlikte, daralmaz ve kırılmaz)
+                Text(
+                    text = "${vehicle.brand} ${vehicle.seriesModel}",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CarvoNavyPrimary,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // KM, Yıl, Vites, Yakıt Bilgileri
+                // 2. SATIR: KM, Yıl, Vites, Yakıt Bilgileri
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -375,44 +371,43 @@ fun VehicleCard(
                     VehicleSpecTag(vehicle.transmission)
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Hasar Rozeti ve Alt Detay
+                // 3. SATIR: FİYAT SOLDA, TRAMER VE İNCELE SAĞDA (Hasar rozeti kaldırıldı)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = CarvoNavyLight.copy(alpha = 0.1f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = CarvoNavyLight,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = vehicle.damageStatus ?: "Hatasız",
-                                fontSize = 11.sp,
-                                color = CarvoNavyPrimary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
+                    // Fiyat
                     Text(
-                        text = "Tramer: ${NumberFormat.getIntegerInstance().format(vehicle.tramerAmount)} ₺",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (vehicle.tramerAmount > 0) CarvoWarningOrange else CarvoSuccessGreen
+                        text = formattedPrice,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = CarvoGoldAccent
                     )
+
+                    // Tramer & Detay Oku
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (vehicle.tramerAmount > 0)
+                                "Tramer: ${NumberFormat.getIntegerInstance().format(vehicle.tramerAmount)} ₺"
+                            else
+                                "Hasarsız",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (vehicle.tramerAmount > 0) CarvoWarningOrange else CarvoSuccessGreen
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Detay",
+                            tint = CarvoGoldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 // ADMIN ONAY BUTONU (Sadece Onay Bekleyen Araçlar İçin)
