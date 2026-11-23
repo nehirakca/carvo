@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.Contract
 import com.example.carvo.data.model.CreateContractRequest
+import com.example.carvo.data.util.ContractPdfHelper
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import java.text.NumberFormat
@@ -39,7 +40,7 @@ fun CreateContractScreen(
     var currentStep by remember { mutableStateOf(1) } // 1..4
 
     // Adım 1: Taraf Bilgileri
-    val sellerName = "ZAYN Otomotiv Tic. Ltd. Şti."
+    val sellerName = "Carvo Otomotiv A.Ş."
     val sellerTaxNo = "9870123456"
     var buyerName by remember { mutableStateOf("Mehmet Demir") }
     var buyerTc by remember { mutableStateOf("28471928374") }
@@ -295,7 +296,7 @@ fun CreateContractScreen(
 
                             ContractClauseCheckbox(
                                 title = "Kilometre ve Tramer Taahhüdü",
-                                description = "Satıcı ZAYN Otomotiv, araç kilometresinin ve tramer hasar kaydının beyan edildiği gibi olduğunu garanti eder.",
+                                description = "Satıcı Carvo Otomotiv, araç kilometresinin ve tramer hasar kaydının beyan edildiği gibi olduğunu garanti eder.",
                                 checked = agreeKmGuarantee,
                                 onCheckedChange = { agreeKmGuarantee = it }
                             )
@@ -578,27 +579,19 @@ fun ContractSuccessCard(
             ) {
                 OutlinedButton(
                     onClick = {
-                        Toast.makeText(context, "Sözleşme PDF dosyası indirildi: ${contract.contractNo}.pdf", Toast.LENGTH_LONG).show()
+                        ContractPdfHelper.openContractPdf(context, contract)
                     },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("PDF İndir", color = CarvoNavyPrimary, fontSize = 12.sp)
+                    Text("PDF İndir & Aç", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
                     onClick = {
-                        val shareIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                "ZAYN Otomotiv Dijital Sözleşme Belgesi\nSözleşme No: ${contract.contractNo}\nAlıcı: ${contract.buyerName}\nBedel: ${contract.totalPrice} TL\nPDF Bağlantısı: ${contract.pdfUrl}"
-                            )
-                            type = "text/plain"
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, "Sözleşmeyi Paylaş"))
+                        ContractPdfHelper.shareContractPdf(context, contract)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
                     shape = RoundedCornerShape(10.dp),
@@ -606,7 +599,7 @@ fun ContractSuccessCard(
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Paylaş", color = CarvoCardSurface, fontSize = 12.sp)
+                    Text("Paylaş", color = CarvoCardSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 

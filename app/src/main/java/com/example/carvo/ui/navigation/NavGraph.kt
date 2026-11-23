@@ -12,6 +12,7 @@ import com.example.carvo.ui.screens.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 
 sealed class Screen(val route: String) {
+    object Splash : Screen("splash")
     object Home : Screen("home")
     object Portfolio : Screen("portfolio")
     object AddListing : Screen("add_listing")
@@ -38,8 +39,19 @@ fun CarvoNavGraph(
 ) {
     NavHost(
         navController = navController,
-        startDestination = Screen.Home.route
+        startDestination = Screen.Splash.route
     ) {
+        // 0. AÇILIŞ ANİMASYONLU SPLASH EKRANI (CARVO LOGO)
+        composable(Screen.Splash.route) {
+            SplashScreen(
+                onSplashComplete = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Splash.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
         // 1. ANA SAYFA DASHBOARD
         composable(Screen.Home.route) {
             HomeScreen(

@@ -113,7 +113,7 @@ model Contract {
   id             String   @id @default(uuid())
   contract_no    String   @unique
   contract_type  String   @default("SALE") // SALE, CONSIGNMENT, DEPOSIT
-  seller_name    String   @default("ZAYN Otomotiv Tic. Ltd. Şti.")
+  seller_name    String   @default("Carvo Otomotiv A.Ş.")
   seller_tax_tc  String   @default("9870123456")
   buyer_name     String
   buyer_tc       String

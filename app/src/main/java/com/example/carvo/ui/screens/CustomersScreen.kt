@@ -317,7 +317,7 @@ fun CustomerCard(
                     onClick = {
                         val cleanPhone = customer.phone.replace(Regex("[^0-9]"), "")
                         val targetPhone = if (cleanPhone.startsWith("0")) "90" + cleanPhone.substring(1) else cleanPhone
-                        val url = "https://wa.me/$targetPhone?text=${Uri.encode("Merhaba Sayın ${customer.fullName}, ZAYN Otomotiv'den iletişime geçiyorum.")}"
+                        val url = "https://wa.me/$targetPhone?text=${Uri.encode("Merhaba Sayın ${customer.fullName}, Carvo Otomotiv'den iletişime geçiyorum.")}"
                         val wpIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                         context.startActivity(wpIntent)
                     },

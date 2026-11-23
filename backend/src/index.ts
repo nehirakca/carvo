@@ -28,7 +28,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Health Check
 app.get('/', (req, res) => {
   res.json({
-    name: 'Carvo (ZAYN Otomotiv) REST API',
+    name: 'Carvo REST API',
     status: 'ONLINE',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
@@ -77,7 +77,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // Sunucuyu Başlat
 const server = app.listen(PORT, () => {
   console.log(`=======================================================`);
-  console.log(`🚗 Carvo (ZAYN Otomotiv) REST API Sunucusu Aktif!`);
+  console.log(`🚗 Carvo REST API Sunucusu Aktif!`);
   console.log(`📍 Port: http://localhost:${PORT}`);
   console.log(`📱 Android Emülatör: http://10.0.2.2:${PORT}`);
   console.log(`=======================================================`);

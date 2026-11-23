@@ -1,6 +1,6 @@
-# Carvo (ZAYN Otomotiv) REST API Sunucusu
+# Carvo REST API Sunucusu
 
-**ZAYN Otomotiv Tic. Ltd. Şti.** dijital otomotiv yönetim platformu backend omurgası.
+**Carvo Otomotiv A.Ş.** dijital otomotiv yönetim platformu backend omurgası.
 
 - **Sorumlu Geliştirici 1 (Paket A):** Nazife Boharalı (2022280143)
 - **Ekip Ortağı (Paket B):** Nehir Akca (2023280085)

@@ -26,6 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.carvo.R
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 
@@ -138,18 +142,19 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(
-                                text = "ZAYN OTOMOTİV",
-                                color = CarvoGoldAccent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.5.sp
+                            Image(
+                                painter = painterResource(id = R.drawable.carvo_app_logo),
+                                contentDescription = "Carvo Logo",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .width(130.dp)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = currentUser?.fullName ?: "Nazife Boharalı",
                                 color = CarvoCardSurface,
-                                fontSize = 20.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -291,7 +296,7 @@ fun HomeScreen(
                     ) {
                         PlatformBadge("sahibinden.com", Color(0xFFFFD200), Color(0xFF1B263B))
                         PlatformBadge("arabam.com", Color(0xFFE50914), Color.White)
-                        PlatformBadge("ZAYN Showroom", CarvoNavyPrimary, CarvoGoldAccent)
+                        PlatformBadge("Carvo Showroom", CarvoNavyPrimary, CarvoGoldAccent)
                     }
                 }
             }

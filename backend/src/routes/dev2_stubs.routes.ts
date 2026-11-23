@@ -65,7 +65,7 @@ aiAdvisorRouter.post('/advisor-chat', (req: Request, res: Response) => {
   const { message, context_vehicle_id } = req.body;
   const userMsg = (message || '').toLowerCase();
 
-  let replyText = 'Merhaba! ZAYN Otomotiv e-Danışman Yapay Zeka asistanıyım. Size portföyümüzdeki araçlar, güncel piyasa trendleri ve en uygun finansman seçenekleri hakkında yardımcı olabilirim.';
+  let replyText = 'Merhaba! Carvo Otomotiv e-Danışman Yapay Zeka asistanıyım. Size portföyümüzdeki araçlar, güncel piyasa trendleri ve en uygun finansman seçenekleri hakkında yardımcı olabilirim.';
 
   if (userMsg.includes('fiyat') || userMsg.includes('bütçe') || userMsg.includes('değer')) {
     replyText = 'Portföyümüzdeki araçlar güncel piyasa endekslerine göre fiyatlandırılmıştır. Dilediğiniz araç için anında değerleme ve takas desteği sunabiliriz.';

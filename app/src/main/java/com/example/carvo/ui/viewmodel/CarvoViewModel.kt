@@ -16,10 +16,10 @@ class CarvoViewModel : ViewModel() {
         User(
             id = "admin-1",
             fullName = "Nazife Boharalı (Yönetici)",
-            email = "admin@zaynotomotiv.com",
+            email = "admin@carvo.com",
             phone = "05321112233",
             role = "ADMIN",
-            branchId = "ZAYN-MERKEZ-01",
+            branchId = "CRV-MERKEZ-01",
             avatarUrl = null,
             createdAt = null
         )
@@ -76,7 +76,7 @@ class CarvoViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val response = RetrofitClient.authApi.login(
-                    LoginRequest("admin@zaynotomotiv.com", "admin123")
+                    LoginRequest("admin@carvo.com", "admin123")
                 )
                 if (response.success && response.data != null) {
                     RetrofitClient.authToken = response.data.token

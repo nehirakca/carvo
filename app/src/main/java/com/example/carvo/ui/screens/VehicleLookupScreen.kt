@@ -385,7 +385,7 @@ fun LookupResultCard(result: VehicleLookupResult) {
                             action = Intent.ACTION_SEND
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "ZAYN Otomotiv Araç Sorgu Raporu\nAraç: ${result.brand} ${result.seriesModel}\nPlaka: ${result.plate}\nTramer: ${result.tramerTotalAmount} TL\nMuayene: ${result.inspectionValidUntil}\nRehin: Temiz\nRapor No: ${result.reportNo}"
+                                "Carvo Otomotiv Araç Sorgu Raporu\nAraç: ${result.brand} ${result.seriesModel}\nPlaka: ${result.plate}\nTramer: ${result.tramerTotalAmount} TL\nMuayene: ${result.inspectionValidUntil}\nRehin: Temiz\nRapor No: ${result.reportNo}"
                             )
                             type = "text/plain"
                         }

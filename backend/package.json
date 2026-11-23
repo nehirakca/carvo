@@ -1,7 +1,7 @@
 {
   "name": "carvo-backend",
   "version": "1.0.0",
-  "description": "Carvo (ZAYN Otomotiv) REST API Server - Express + TypeScript + Prisma",
+  "description": "Carvo REST API Server - Express + TypeScript + Prisma",
   "main": "dist/index.js",
   "scripts": {
     "dev": "nodemon src/index.ts",

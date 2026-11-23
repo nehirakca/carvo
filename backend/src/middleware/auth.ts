@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { sendError } from '../utils/response';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'carvo-zayn-otomotiv-jwt-super-secret-key-2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'carvo-jwt-super-secret-key-2026';
 
 export interface AuthUserPayload {
   id: string;

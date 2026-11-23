@@ -429,7 +429,7 @@ fun AddListingScreen(
                             onClick = {
                                 isSubmitting = true
                                 val request = CreateVehicleRequest(
-                                    plate = plate.ifBlank { "34 ZAYN 01" },
+                                    plate = plate.ifBlank { "34 CRV 01" },
                                     vin = vin.ifBlank { "WVGZZZ5NZLM999999" },
                                     brand = brand.ifBlank { "Mercedes-Benz" },
                                     seriesModel = seriesModel.ifBlank { "C200d AMG" },

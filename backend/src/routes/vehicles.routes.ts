@@ -40,7 +40,7 @@ router.get('/lookup', async (req, res: Response) => {
     // Detaylı Sorgu Raporu Oluştur
     const lookupResult = {
       query_timestamp: new Date().toISOString(),
-      report_no: `SBM-ZAYN-${Math.floor(100000 + Math.random() * 900000)}`,
+      report_no: `SBM-CRV-${Math.floor(100000 + Math.random() * 900000)}`,
       plate: vehicle ? vehicle.plate : queryTargetPlate,
       vin: vehicle ? vehicle.vin : queryTargetVin,
       brand: vehicle ? vehicle.brand : 'Volkswagen',

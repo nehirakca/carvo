@@ -90,7 +90,7 @@ router.get('/:id', async (req, res: Response) => {
 });
 
 // POST /api/contracts
-// 4 Adımlı Sözleşme Oluşturur (ZAYN Otomotiv Tic. Ltd. Şti.)
+// 4 Adımlı Sözleşme Oluşturur (Carvo Otomotiv A.Ş.)
 router.post('/', async (req, res: Response) => {
   try {
     const {
@@ -123,10 +123,10 @@ router.post('/', async (req, res: Response) => {
       return sendError(res, 'Seçilen araç sistemde bulunamadı.', 404);
     }
 
-    // Benzersiz Sözleşme Numarası Üret (Örn: ZAYN-2026-K4891)
+    // Benzersiz Sözleşme Numarası Üret (Örn: CRV-2026-K4891)
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const contractNo = `ZAYN-2026-K${randomSuffix}`;
-    const pdfUrl = `https://zaynotomotiv.com/contracts/${contractNo}.pdf`;
+    const contractNo = `CRV-2026-K${randomSuffix}`;
+    const pdfUrl = `https://carvo.com/contracts/${contractNo}.pdf`;
 
     const depositNum = deposit_amount ? parseFloat(deposit_amount.toString()) : 0;
     const priceNum = parseFloat(total_price.toString());
@@ -136,7 +136,7 @@ router.post('/', async (req, res: Response) => {
       data: {
         contract_no: contractNo,
         contract_type: contract_type || 'SALE',
-        seller_name: seller_name || 'ZAYN Otomotiv Tic. Ltd. Şti.',
+        seller_name: seller_name || 'Carvo Otomotiv A.Ş.',
         seller_tax_tc: seller_tax_tc || '9870123456',
         buyer_name: buyer_name.trim(),
         buyer_tc: cleanTc,
