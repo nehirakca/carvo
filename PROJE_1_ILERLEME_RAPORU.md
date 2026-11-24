@@ -1,14 +1,15 @@
 <div align="center">
 
 # T.C.
-# [ÜNİVERSİTE ADI]
-### MÜHENDİSLİK FAKÜLTESİ / BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ
+# DOKUZ EYLÜL ÜNİVERSİTESİ
+### FEN FAKÜLTESİ
+### BİLGİSAYAR BİLİMLERİ BÖLÜMÜ
 
-<br/><br/>
+<br/>
 
-![Carvo Logo](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/carvo_logo_brand.jpg)
+<img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/carvo_logo_brand.jpg" width="360" style="border-radius: 8px; margin: 15px 0;" />
 
-<br/><br/>
+<br/>
 
 # CARVO — DİJİTAL OTOMOTİV YÖNETİMİ MOBİL UYGULAMASI
 ### Premium Araç Portföyü, CRM, Randevu ve Sözleşme Yönetim Ekosistemi
@@ -18,18 +19,20 @@
 ## 1. İLERLEME RAPORU
 **(PROJECT PROGRESS REPORT #1)**
 
-<br/><br/><br/>
+<br/>
 
-| **Ders Bilgisi** | **Detay** |
+| **Akademik Bilgi** | **Detay** |
 | :--- | :--- |
-| **Dersin Adı** | Mobil Uygulama Geliştirme (Mobile Application Development) |
-| **Ders Kodu** | BLM-402 / YZM-402 |
+| **Üniversite** | Dokuz Eylül Üniversitesi |
+| **Fakülte** | Fen Fakültesi |
+| **Bölüm** | Bilgisayar Bilimleri Bölümü |
+| **Dersin Adı** | Mobil Uygulama Geliştirme |
 | **Eğitim-Öğretim Yılı / Dönemi** | 2024 – 2025 Eğitim-Öğretim Yılı, Güz Dönemi |
-| **Dersi Veren Öğretim Üyesi** | [Öğretim Üyesi Adı Soyadı - Örn: Doç. Dr. Öğr. Üyesi] |
+| **Dersi Veren Öğretim Üyesi** | **Prof. Dr. Efendi NASİBOĞLU** |
 | **Proje Paketi** | Paket A (Backend Çekirdek + Android Temel Modüller) & Paket B Entegrasyonu |
 | **Teslim Tarihi** | 24 Kasım 2024 |
 
-<br/><br/>
+<br/>
 
 ### PROJE EKİP ÜYELERİ
 
@@ -38,10 +41,10 @@
 | **2022280143** | **Nazife Boharalı** | **Geliştirici 1 (Paket A Sorumlusu):** Backend Mimari, Prisma DB, REST API, Auth/RBAC, Portföy, Detaylı Araç İnceleme, Randevu Çakışma Kontrolü, Sözleşme & PDF | %50 |
 | **2023280085** | **Nehir Akca** | **Geliştirici 2 (Paket B Sorumlusu):** Yapay Zeka Araç Değerleme, Kredi Simülasyonu, Piyasa & Satış Analitiği, e-Danışman AI Asistanı | %50 |
 
-<br/><br/>
+<br/>
 
 ---
-**İstanbul, 2024**
+**İzmir, 2024**
 </div>
 
 <div style="page-break-after: always;"></div>
@@ -73,7 +76,7 @@
    - 6.9. [Müşterilerim CRM Yönetim Paneli (Customers CRM)](#69-müşterilerim-crm-yönetim-paneli-customers-crm)
    - 6.10. [4 Adımlı Satış Sözleşmesi Hazırlama ve Yerel PDF Üretimi (Contract Management)](#610-4-adimli-satiş-sözleşmesi-hazirlama-ve-yerel-pdf-üretimi-contract-management)
    - 6.11. [Geliştirici 2 (Paket B) Modül Entegrasyon Altyapısı](#611-geliştirici-2-paket-b-modül-entegrasyon-altyapisi)
-7. [GERÇEK EKRAN GÖRÜNTÜLERİ VE ARAYÜZ ANALİZİ](#7-gerçek-ekran-görüntüleri-ve-arayüz-analizi)
+7. [GERÇEK EKRAN GÖRÜNTÜLERİ VE ARAYÜZ ANALİZİ (SAYFA DÜZENİ VE OPTİMİZASYON)](#7-gerçek-ekran-görüntüleri-ve-arayüz-analizi-sayfa-düzeni-ve-optimizasyon)
 8. [GÖREV DAĞILIMI VE 1. DÖNEM TAMAMLANMA TABLOSU](#8-görev-dağilimi-ve-1-dönem-tamamlanma-tablosu)
 9. [KARŞILAŞILAN MÜHENDİSLİK PROBLEMLERİ VE ÇÖZÜMLERİ](#9-karşilaşilan-mühendislik-problemleri-ve-çözümleri)
 10. [2. AŞAMA (SONRAKİ ADIMLAR) HEDEFLERİ](#10-2-aşama-sonraki-adimlar-hedefleri)
@@ -84,18 +87,18 @@
 
 **Carvo**, lüks ve kurumsal ikinci el otomotiv pazarında galeri yöneticileri, yetkili satış danışmanları ve alıcı müşteriler arasındaki operasyonel süreçleri dijitalleştiren, uçtan uca native bir Android mobil uygulaması ve REST API platformudur. 
 
-Geleneksel otomotiv satış süreçlerinde karşılaşılan; araç portföyünün güncel tutulamaması, ekspertiz ve tramer hasar kayıtlarının müşteriye şeffaf sunulamaması, satış danışmanlarının test sürüşü saatlerindeki çakışmalar, yasal satış sözleşmelerinin el ile doldurulurken hata yapılması ve noter işlemlerinin aksaması gibi kritik darboğazlar, Carvo ekosistemi ile tamamen çözüme kavuşturulmuştur.
+Dokuz Eylül Üniversitesi Fen Fakültesi Bilgisayar Bilimleri Bölümü bünyesinde yürütülen bu bitirme/proje çalışmasında, geleneksel otomotiv satış süreçlerinde karşılaşılan veri dağınıklığı, ekspertiz şeffaflığı eksikliği, satış danışmanlarının test sürüşü randevularındaki saat çakışmaları ve sözleşmelerin el ile tanzimi sırasında yaşanan zaman kayıpları hedeflenmiştir.
 
-Projede **Backend-First** geliştirme metodolojisi benimsenmiş; önce veritabanı şeması ve güçlü bir REST API omurgası kurulmuş, ardından Android tarafında **Kotlin** ve **Jetpack Compose** (Material Design 3) teknolojileri kullanılarak modern, yüksek performanslı ve reaktif bir arayüz inşa edilmiştir.
+Projede **Backend-First** geliştirme metodolojisi benimsenmiş; önce ilişkisel veritabanı şeması ve güçlü bir REST API omurgası kurulmuş, ardından Android tarafında **Kotlin** ve **Jetpack Compose** (Material Design 3) teknolojileri kullanılarak modern, yüksek performanslı ve reaktif bir arayüz inşa edilmiştir.
 
-Bu 1. İlerleme Raporu kapsamında, projenin **Paket A** (Geliştirici 1 - Nazife Boharalı) kapsamındaki tüm çekirdek backend servisleri, 6 ilişkisel veritabanı tablosu, 100 araçlık genişletilmiş veri havuzu, JWT/RBAC yetkilendirme sistemi ve Android istemcisindeki 7 temel fonksiyonel ekran eksiksiz olarak tamamlanmış, derlenmiş ve test edilmiştir.
+Bu 1. İlerleme Raporu kapsamında, projenin **Paket A** (Geliştirici 1 - Nazife Boharalı) kapsamındaki tüm çekirdek backend servisleri, 6 ilişkisel veritabanı tablosu, 100 araçlık genişletilmiş veri havuzu, JWT/RBAC yetkilendirme sistemi ve Android istemcisindeki tüm temel fonksiyonel ekranlar eksiksiz olarak tamamlanmış, derlenmiş ve test edilmiştir.
 
 ---
 
 # 2. PROJE TANIMI, AMACI VE PROBLEM SAHASI
 
 ### Problem Tanımı
-1. **Veri Dağınıklığı:** Araç ilanları farklı platformlarda (Sahibinden, Arabam.com vb.) dağılmakta; galeri stoğu, müşteri talepleri ve finansal veriler tek bir merkezden izlenememektedir.
+1. **Veri Dağınıklığı:** Araç ilanları farklı platformlarda dağılmakta; galeri stoğu, müşteri talepleri ve finansal veriler tek bir merkezden izlenememektedir.
 2. **Ekspertiz ve Güven Sorunu:** Araçların hasar durumu, değişen/boyalı parça bilgisi ve tramer tutarları müşterilere dağınık sunulmakta, bu durum güven kaybına yol açmaktadır.
 3. **Randevu Çakışmaları:** Satış danışmanlarının randevu takvimleri senkronize olmadığı için aynı gün ve saatte birden fazla müşteriye test sürüşü veya sözleşme randevusu verilebilmektedir.
 4. **Resmi Evrak Bürokrasi:** Satış sözleşmelerinin manuel düzenlenmesi zaman almakta, T.C. kimlik doğrulama hataları ve mobil ortamda resmi PDF sözleşmesi üretememe sorunları yaşanmaktadır.
@@ -266,7 +269,7 @@ Veritabanı şeması `backend/prisma/schema.prisma` dosyasında modellenmiş olu
 6. **valuations_ai_logs:** Yapay zeka modülü için tahmin ve ekspertiz değerleme log kayıtları.
 
 ## 4.3. Kapsamlı Test ve Başlangıç Verileri (Seed Veritabanı)
-Kullanıcının isteği doğrultusunda veritabanı büyütülmüş ve `backend/prisma/seed.ts` dosyası ile şu gerçekçi veriler sisteme yüklenmiştir:
+Geliştirme ve test süreçleri için `backend/prisma/seed.ts` dosyası ile şu gerçekçi veriler sisteme yüklenmiştir:
 - **100 Adet Premium Araç:** 18 farklı marka (Porsche, Mercedes-Benz, BMW, Audi, Land Rover, Volvo, Volkswagen, Tesla, Ferrari, Maserati vb.) kapsayan, gerçekçi plaka, kilometre, yakıt, vites, tramer ve kaporta durumları.
 - **4 Yönetici (ADMIN):** Başta Proje Sorumlusu Nazife Boharalı (Genel Müdür) olmak üzere üst yönetim hesapları.
 - **10 Satış Danışmanı (CONSULTANT):** Ahmet Yılmaz, Burcu Yıldız, Can Demir, Deniz Arda vb. farklı şubelerde (Maslak, Kadıköy, Merkez, Ankara, İzmir) görevli uzman danışmanlar.
@@ -405,49 +408,116 @@ Sistemde Bearer Token tabanlı **JSON Web Token (JWT)** mekanizması kullanılm�
 
 ---
 
-# 7. GERÇEK EKRAN GÖRÜNTÜLERİ VE ARAYÜZ ANALİZİ
+# 7. GERÇEK EKRAN GÖRÜNTÜLERİ VE ARAYÜZ ANALİZİ (SAYFA DÜZENİ VE OPTİMİZASYON)
 
-Aşağıda, Carvo uygulamasının Android emülatöründe canlı olarak çalışan gerçek ekran görüntüleri ve fonksiyonel açıklamaları sunulmuştur:
+> [!NOTE]
+> Yazdırılabilir A4 rapor standartlarına tam uyum sağlamak amacıyla ekran görüntüleri yan yana iki sütunlu matris düzeninde konumlandırılmış, sayfa taşmalarını önleyici yükseklik ve genişlik kısıtlamaları (`max-height: 440px`) uygulanmıştır.
 
-### Şekil 1: Ana Dashboard ve Canlı Metrik Paneli
-![Ana Dashboard](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_home.png)
-*Açıklama: Kurumsal Carvo logosu, aktif oturum (Nazife Boharalı - Genel Müdür), hızlı Giriş/Hesap butonu, canlı 100 Araç / 30 Müşteri / Online durum kartları, SBM sorgulama banner'ı ve 12'li modül navigasyon matrisi.*
+<div style="page-break-inside: avoid; margin-bottom: 25px;">
 
----
+### Sayfa Grubu 1: Ana Dashboard ve Araç Portföyü
 
-### Şekil 2: Araç Portföy Ekranı (Yeni Fiyat ve Kart Mimarisi)
-![Araç Portföyü](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_portfolio2.png)
-*Açıklama: Araç başlığının tam genişlikte yer aldığı, hasar rozetinin kaldırıldığı ve fiyatın (5.900.000 ₺) alt satırda belirgin altın sarısı fontla konumlandırıldığı hatasız portföy görünümü.*
+<table align="center" style="width: 100%; border: none; border-collapse: collapse;">
+  <tr style="border: none;">
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_home.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 1:</b> Ana Dashboard ve Canlı Metrik Paneli
+      <br/>
+      <small style="color: #64748B;">Logo, aktif metrikler (100 Araç, 30 Müşteri), SBM banner'ı ve 12'li modül matrisi.</small>
+    </td>
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_portfolio2.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 2:</b> Araç Portföyü ve İlan Listesi
+      <br/>
+      <small style="color: #64748B;">Tek satır başlık, alt satıra taşınan altın sarısı fiyat (5.900.000 ₺) ve hasarsızlık rozetleri.</small>
+    </td>
+  </tr>
+</table>
 
----
+</div>
 
-### Şekil 3: Kapsamlı Araç Detay Ekranı (Teknik Özellikler)
-![Araç Detay](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_detail.png)
-*Açıklama: Yüksek çözünürlüklü kapak görseli, TR plaka, KDV durumu, model yılı, kilometre, yakıt, vites, kasa, renk ve motor gücünü içeren detaylı teknik tablo.*
+<div style="page-break-after: always;"></div>
 
----
+<div style="page-break-inside: avoid; margin-bottom: 25px;">
 
-### Şekil 4: Ekspertiz, Tramer ve Danışman İletişim Raporu
-![Ekspertiz ve Tramer Raporu](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_detail_damage.png)
-*Açıklama: 16.000 ₺ Tramer hasar kaydı göstergesi, boya açıklaması, 10 Nokta Ekspertiz Tablosu (Kaput, Tavan, Bagaj, Şasi/Podye, Airbag, Muayene vb.) ve ilgili danışman iletişim kartı.*
+### Sayfa Grubu 2: Araç Detay ve Ekspertiz Raporu
 
----
+<table align="center" style="width: 100%; border: none; border-collapse: collapse;">
+  <tr style="border: none;">
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_detail.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 3:</b> Araç Detayı ve Teknik Özellikler
+      <br/>
+      <small style="color: #64748B;">Büyük kapak görseli, TR plaka, KDV durumu, motor gücü, vites ve şasi no tablosu.</small>
+    </td>
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_detail_damage.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 4:</b> 10 Nokta Ekspertiz ve Danışman İletişimi
+      <br/>
+      <small style="color: #64748B;">16.000 ₺ Tramer hasar tutarı, parça ekspertiz durumu ve doğrudan danışman arama kartı.</small>
+    </td>
+  </tr>
+</table>
 
-### Şekil 5: Danışman Seçimli ve Çakışma Korumalı Randevu Ekranı
-![Randevu Planlama](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_appointment.png)
-*Açıklama: Aktif 10 danışman arasından seçim yapma, danışman iletişim künyesi, tarih ve müsait saat seçimi, müşteri ve araç bağlama formu.*
+</div>
 
----
+<div style="page-break-after: always;"></div>
 
-### Şekil 6: Kullanıcı Giriş Ekranı (Giriş Yap Sekmesi)
-![Kullanıcı Girişi](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_auth_real.png)
-*Açıklama: Kırpılmasız kurumsal Carvo logosu, e-posta ve şifre giriş alanları, hızlı test giriş butonları (👑 Yönetici, 💼 Danışman).*
+<div style="page-break-inside: avoid; margin-bottom: 25px;">
 
----
+### Sayfa Grubu 3: Kimlik Doğrulama (Giriş Yap & Hesap Ekle)
 
-### Şekil 7: Yeni Hesap Ekleme Ekranı (Kayıt Sekmesi)
-![Yeni Hesap Ekleme](file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_auth_register.png)
-*Açıklama: Ad Soyad, E-posta, Telefon, Şifre, Rol (Danışman, Müşteri, Yönetici) ve Şube (Maslak, Kadıköy, Merkez vb.) seçimli kullanıcı kayıt formu.*
+<table align="center" style="width: 100%; border: none; border-collapse: collapse;">
+  <tr style="border: none;">
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_auth_real.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 5:</b> Kullanıcı Girişi (Giriş Yap Sekmesi)
+      <br/>
+      <small style="color: #64748B;">Kırpılmasız altın logo, e-posta, parola, şifre göster/gizle ve hızlı test rolleri.</small>
+    </td>
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_auth_register.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 6:</b> Yeni Hesap Ekleme (Kayıt Sekmesi)
+      <br/>
+      <small style="color: #64748B;">Ad Soyad, E-posta, Telefon, Rol seçimi (Danışman, Müşteri, Yönetici) ve şube seçici.</small>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+<div style="page-break-after: always;"></div>
+
+<div style="page-break-inside: avoid; margin-bottom: 25px;">
+
+### Sayfa Grubu 4: Akıllı Randevu Takvimi ve Çakışma Önleme
+
+<table align="center" style="width: 100%; border: none; border-collapse: collapse;">
+  <tr style="border: none;">
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/emulator_appointment.png" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 7:</b> Randevu Planlama ve Danışman Seçimi
+      <br/>
+      <small style="color: #64748B;">10 danışman arasından seçim, danışman künyesi ve müsait saat seçimi.</small>
+    </td>
+    <td align="center" style="width: 50%; border: none; vertical-align: top; padding: 10px;">
+      <img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/portfolio_issue_before.jpg" style="width: 220px; max-height: 440px; border-radius: 12px; border: 1px solid #CBD5E1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);" />
+      <br/><br/>
+      <b>Şekil 8:</b> Çözülen Önceki Kart Tasarımı (Önce / Sonra)
+      <br/>
+      <small style="color: #64748B;">Önceki versiyonda fiyatın basamak basamak kırıldığı hatalı görünüm ve hasar etiketi.</small>
+    </td>
+  </tr>
+</table>
+
+</div>
 
 ---
 
@@ -506,5 +576,6 @@ Projenin bir sonraki ilerleme döneminde aşağıdaki hedeflerin gerçekleştiri
 <div align="center">
 <br/>
 <b>Rapor Sonu — Carvo Geliştirme Ekibi</b><br/>
-<i>Nazife Boharalı & Nehir Akca</i>
+<i>Nazife Boharalı & Nehir Akca</i><br/>
+Dokuz Eylül Üniversitesi, Fen Fakültesi, Bilgisayar Bilimleri Bölümü
 </div>
