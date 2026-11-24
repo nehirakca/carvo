@@ -1,18 +1,18 @@
 <div align="center">
 
-# T.C.
 # DOKUZ EYLÜL ÜNİVERSİTESİ
 ### FEN FAKÜLTESİ
 ### BİLGİSAYAR BİLİMLERİ BÖLÜMÜ
 
 <br/>
 
-<img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/carvo_logo_brand.jpg" width="360" style="border-radius: 8px; margin: 15px 0;" />
+<img src="file:///Users/nazifeboharali/.gemini/antigravity/brain/e71c116d-96a3-491b-893c-9b2137d9209b/carvo_logo_brand.jpg" width="340" style="border-radius: 8px; margin: 15px 0;" />
 
 <br/>
 
-# CARVO — DİJİTAL OTOMOTİV YÖNETİMİ MOBİL UYGULAMASI
-### Premium Araç Portföyü, CRM, Randevu ve Sözleşme Yönetim Ekosistemi
+# DİJİTAL OTOMOTİV YÖNETİMİ
+# VE MOBİL UYGULAMA PROJESİ
+### (CARVO — Dijital Otomotiv Portföy, CRM ve Randevu Yönetim Ekosistemi)
 
 <br/>
 
@@ -21,30 +21,27 @@
 
 <br/>
 
-| **Akademik Bilgi** | **Detay** |
+| **Ders / Akademik Bilgi** | **Detay** |
 | :--- | :--- |
-| **Üniversite** | Dokuz Eylül Üniversitesi |
-| **Fakülte** | Fen Fakültesi |
+| **Üniversite / Fakülte** | Dokuz Eylül Üniversitesi / Fen Fakültesi |
 | **Bölüm** | Bilgisayar Bilimleri Bölümü |
-| **Dersin Adı** | Mobil Uygulama Geliştirme |
-| **Eğitim-Öğretim Yılı / Dönemi** | 2024 – 2025 Eğitim-Öğretim Yılı, Güz Dönemi |
+| **Ders ve Dönem** | **2026 Güz Dönemi Mobil Programlama II** |
 | **Dersi Veren Öğretim Üyesi** | **Prof. Dr. Efendi NASİBOĞLU** |
-| **Proje Paketi** | Paket A (Backend Çekirdek + Android Temel Modüller) & Paket B Entegrasyonu |
-| **Teslim Tarihi** | 24 Kasım 2024 |
+| **Teslim Tarihi** | 24 Kasım 2026 |
 
 <br/>
 
 ### PROJE EKİP ÜYELERİ
 
-| Öğrenci No | Adı Soyadı | Projedeki Rolü / Sorumluluk Alanı | Katkı Oranı |
-| :---: | :---: | :---: | :---: |
-| **2022280143** | **Nazife Boharalı** | **Geliştirici 1 (Paket A Sorumlusu):** Backend Mimari, Prisma DB, REST API, Auth/RBAC, Portföy, Detaylı Araç İnceleme, Randevu Çakışma Kontrolü, Sözleşme & PDF | %50 |
-| **2023280085** | **Nehir Akca** | **Geliştirici 2 (Paket B Sorumlusu):** Yapay Zeka Araç Değerleme, Kredi Simülasyonu, Piyasa & Satış Analitiği, e-Danışman AI Asistanı | %50 |
+| Adı Soyadı | Öğrenci Numarası | Rol ve Sorumluluk Alanı | Katkı Oranı |
+| :--- | :---: | :--- | :---: |
+| **Nazife Boharalı** | **2022280143** | **Geliştirici 1 (Paket A):** Backend API, Prisma DB, Auth/RBAC, Portföy, Araç Detay, Randevu & PDF | %50 |
+| **Nehir Akca** | **2023280085** | **Geliştirici 2 (Paket B):** Yapay Zeka Değerleme, Kredi Simülasyonu, Piyasa & Satış Analitiği | %50 |
 
 <br/>
 
 ---
-**İzmir, 2024**
+**İzmir, 2026**
 </div>
 
 <div style="page-break-after: always;"></div>
