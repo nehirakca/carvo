@@ -1,12 +1,399 @@
 package com.example.carvo.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.carvo.data.api.RetrofitClient
+import com.example.carvo.data.model.Appointment
+import com.example.carvo.data.model.ConsultantArchiveResponse
+import com.example.carvo.data.model.ConsultantCreateVehicleRequest
+import com.example.carvo.data.model.ConsultantNotification
+import com.example.carvo.data.model.ConsultantPerformanceReport
+import com.example.carvo.data.model.ConsultantVehicle
+import com.example.carvo.data.model.CreateCustomerRequest
+import com.example.carvo.data.model.Customer
+import com.example.carvo.data.model.UpdateConsultantAppointmentRequest
+import com.example.carvo.data.model.UpdateConsultantCustomerRequest
+import com.example.carvo.data.model.UploadPhotoRequest
+import com.example.carvo.data.util.PhotoHelper
+import com.google.gson.Gson
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import retrofit2.HttpException
+import java.io.IOException
 
 /**
- * Satış Danışmanı (CONSULTANT) Modülü ViewModel.
+ * Satış Danışmanı (CONSULTANT) İzole Modülü ViewModel.
  * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
 class ConsultantViewModel : ViewModel() {
+
     val api get() = RetrofitClient.consultantApi
+    private val gson = Gson()
+
+    // 1. Danışman Araç Portföyü
+    private val _vehicles = MutableStateFlow<List<ConsultantVehicle>>(emptyList())
+    val vehicles: StateFlow<List<ConsultantVehicle>> = _vehicles.asStateFlow()
+
+    private val _isLoadingVehicles = MutableStateFlow(false)
+    val isLoadingVehicles: StateFlow<Boolean> = _isLoadingVehicles.asStateFlow()
+
+    private val _selectedStatusFilter = MutableStateFlow("ALL")
+    val selectedStatusFilter: StateFlow<String> = _selectedStatusFilter.asStateFlow()
+
+    // 2. Danışman Müşterileri (KVKK İzole)
+    private val _customers = MutableStateFlow<List<Customer>>(emptyList())
+    val customers: StateFlow<List<Customer>> = _customers.asStateFlow()
+
+    private val _isLoadingCustomers = MutableStateFlow(false)
+    val isLoadingCustomers: StateFlow<Boolean> = _isLoadingCustomers.asStateFlow()
+
+    // 3. Danışman Randevuları (Kronolojik)
+    private val _appointments = MutableStateFlow<List<Appointment>>(emptyList())
+    val appointments: StateFlow<List<Appointment>> = _appointments.asStateFlow()
+
+    private val _isLoadingAppointments = MutableStateFlow(false)
+    val isLoadingAppointments: StateFlow<Boolean> = _isLoadingAppointments.asStateFlow()
+
+    // 4. Danışman Arşivi (3 Sekme)
+    private val _archive = MutableStateFlow(ConsultantArchiveResponse())
+    val archive: StateFlow<ConsultantArchiveResponse> = _archive.asStateFlow()
+
+    private val _isLoadingArchive = MutableStateFlow(false)
+    val isLoadingArchive: StateFlow<Boolean> = _isLoadingArchive.asStateFlow()
+
+    // 5. Danışman Performans & Prim Raporu
+    private val _performance = MutableStateFlow<ConsultantPerformanceReport?>(null)
+    val performance: StateFlow<ConsultantPerformanceReport?> = _performance.asStateFlow()
+
+    private val _isLoadingPerformance = MutableStateFlow(false)
+    val isLoadingPerformance: StateFlow<Boolean> = _isLoadingPerformance.asStateFlow()
+
+    // 6. Danışman Bildirimleri
+    private val _notifications = MutableStateFlow<List<ConsultantNotification>>(emptyList())
+    val notifications: StateFlow<List<ConsultantNotification>> = _notifications.asStateFlow()
+
+    private val _isLoadingNotifications = MutableStateFlow(false)
+    val isLoadingNotifications: StateFlow<Boolean> = _isLoadingNotifications.asStateFlow()
+
+    // Genel Hata Mesajı
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
+    fun refreshDashboard() {
+        fetchVehicles(status = _selectedStatusFilter.value)
+        fetchCustomers()
+        fetchAppointments()
+        fetchNotifications()
+        fetchPerformanceReport()
+    }
+
+    fun fetchVehicles(status: String? = null, q: String? = null) {
+        val targetStatus = status ?: _selectedStatusFilter.value
+        _selectedStatusFilter.value = targetStatus
+        viewModelScope.launch {
+            _isLoadingVehicles.value = true
+            try {
+                val queryStatus = if (targetStatus == "ALL") null else targetStatus
+                val queryText = q?.trim()?.takeIf { it.isNotEmpty() }
+                val res = api.getVehicles(status = queryStatus, q = queryText)
+                if (res.success && res.data != null) {
+                    _vehicles.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Araç portföyü alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingVehicles.value = false
+            }
+        }
+    }
+
+    fun createListingWithPhotos(
+        context: Context,
+        request: ConsultantCreateVehicleRequest,
+        photoUris: List<String>,
+        selectedCoverIndex: Int,
+        onResult: (success: Boolean, message: String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val uploadedUrls = mutableListOf<String>()
+                for (uriStr in photoUris) {
+                    if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("/uploads/")) {
+                        uploadedUrls.add(uriStr)
+                    } else {
+                        val b64 = PhotoHelper.encodeUriToBase64Jpeg(context.applicationContext, uriStr)
+                        if (b64 != null) {
+                            val uploadRes = RetrofitClient.vehicleApi.uploadPhoto(
+                                UploadPhotoRequest(imageBase64 = b64)
+                            )
+                            if (uploadRes.success && uploadRes.data != null) {
+                                uploadedUrls.add(uploadRes.data.url)
+                            }
+                        }
+                    }
+                }
+
+                val coverUrl = uploadedUrls.getOrNull(selectedCoverIndex)
+                    ?: uploadedUrls.firstOrNull()
+                    ?: request.coverImageUrl
+                val imagesJson = if (uploadedUrls.isNotEmpty()) gson.toJson(uploadedUrls) else request.imagesJson
+
+                val finalRequest = request.copy(
+                    coverImageUrl = coverUrl,
+                    imagesJson = imagesJson
+                )
+
+                val res = api.createVehicle(finalRequest)
+                if (res.success) {
+                    fetchVehicles(status = "ALL")
+                    fetchPerformanceReport()
+                    onResult(true, res.message ?: "İlanınız yönetici onayına gönderildi")
+                } else {
+                    onResult(false, res.message ?: "İlan kaydedilemedi.")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun fetchCustomers(
+        search: String? = null,
+        customerType: String? = null,
+        leadStatus: String? = null
+    ) {
+        viewModelScope.launch {
+            _isLoadingCustomers.value = true
+            try {
+                val res = api.getCustomers(
+                    search = search?.trim()?.takeIf { it.isNotEmpty() },
+                    customerType = customerType?.takeIf { it != "ALL" },
+                    leadStatus = leadStatus?.takeIf { it != "ALL" }
+                )
+                if (res.success && res.data != null) {
+                    _customers.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Müşteriler alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingCustomers.value = false
+            }
+        }
+    }
+
+    fun createCustomer(
+        request: CreateCustomerRequest,
+        onResult: (success: Boolean, message: String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = api.createCustomer(request)
+                if (res.success) {
+                    fetchCustomers()
+                    fetchPerformanceReport()
+                    onResult(true, res.message ?: "Müşteri başarıyla eklendi")
+                } else {
+                    onResult(false, res.message ?: "Müşteri eklenemedi.")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun updateCustomer(
+        customerId: String,
+        leadStatus: String? = null,
+        isArchived: Boolean? = null,
+        onResult: (success: Boolean, message: String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = api.updateCustomer(
+                    id = customerId,
+                    request = UpdateConsultantCustomerRequest(
+                        leadStatus = leadStatus,
+                        isArchived = isArchived
+                    )
+                )
+                if (res.success) {
+                    fetchCustomers()
+                    onResult(true, res.message ?: "Müşteri güncellendi")
+                } else {
+                    onResult(false, res.message ?: "Güncellenemedi")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun fetchAppointments(status: String? = null, type: String? = null) {
+        viewModelScope.launch {
+            _isLoadingAppointments.value = true
+            try {
+                val res = api.getAppointments(
+                    status = status?.takeIf { it != "ALL" },
+                    type = type?.takeIf { it != "ALL" }
+                )
+                if (res.success && res.data != null) {
+                    _appointments.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Randevular alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingAppointments.value = false
+            }
+        }
+    }
+
+    fun updateAppointmentStatus(
+        appointmentId: String,
+        newStatus: String,
+        onResult: (success: Boolean, message: String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = api.updateAppointment(
+                    id = appointmentId,
+                    request = UpdateConsultantAppointmentRequest(status = newStatus)
+                )
+                if (res.success) {
+                    fetchAppointments()
+                    fetchPerformanceReport()
+                    onResult(true, res.message ?: "Randevu güncellendi")
+                } else {
+                    onResult(false, res.message ?: "Randevu güncellenemedi")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun fetchArchive(tab: String = "vehicles", q: String? = null) {
+        viewModelScope.launch {
+            _isLoadingArchive.value = true
+            try {
+                val res = api.getArchive(
+                    tab = tab,
+                    q = q?.trim()?.takeIf { it.isNotEmpty() }
+                )
+                if (res.success && res.data != null) {
+                    _archive.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Arşiv verileri alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingArchive.value = false
+            }
+        }
+    }
+
+    fun fetchPerformanceReport() {
+        viewModelScope.launch {
+            _isLoadingPerformance.value = true
+            try {
+                val res = api.getPerformanceReport()
+                if (res.success && res.data != null) {
+                    _performance.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Performans raporu alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingPerformance.value = false
+            }
+        }
+    }
+
+    fun fetchNotifications() {
+        viewModelScope.launch {
+            _isLoadingNotifications.value = true
+            try {
+                val res = api.getNotifications()
+                if (res.success && res.data != null) {
+                    _notifications.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Bildirimler alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingNotifications.value = false
+            }
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            try {
+                val res = api.markNotificationRead(notificationId)
+                if (res.success) {
+                    _notifications.value = _notifications.value.map { n ->
+                        if (n.id == notificationId) n.copy(isRead = true) else n
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun markAllNotificationsRead(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            try {
+                val res = api.markAllNotificationsRead()
+                if (res.success) {
+                    _notifications.value = _notifications.value.map { it.copy(isRead = true) }
+                    onResult(true, res.message ?: "Tüm bildirimler okundu işaretlendi")
+                } else {
+                    onResult(false, res.message ?: "İşlem başarısız")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    private fun extractError(e: Exception): String {
+        return when (e) {
+            is HttpException -> {
+                try {
+                    val body = e.response()?.errorBody()?.string()
+                    if (!body.isNullOrBlank()) {
+                        JSONObject(body).optString("message", "Sunucu hatası (${e.code()})")
+                    } else {
+                        "Sunucu hatası (${e.code()})"
+                    }
+                } catch (_: Exception) {
+                    "Sunucu hatası (${e.code()})"
+                }
+            }
+            is IOException -> "Sunucuya bağlanılamadı. Backend sunucusunun açık olduğundan emin olun."
+            else -> e.localizedMessage ?: "Beklenmeyen bir hata oluştu."
+        }
+    }
 }
