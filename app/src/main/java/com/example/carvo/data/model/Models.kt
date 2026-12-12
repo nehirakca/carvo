@@ -471,6 +471,7 @@ data class AiChatRequest(
 )
 
 data class AiChatResponse(
+    @SerializedName("intent") val intent: String? = null,
     @SerializedName("reply") val reply: String,
     @SerializedName("recommended_vehicles") val recommendedVehicles: List<VehicleSummary> = emptyList()
 )
@@ -481,12 +482,23 @@ data class BrandSalesStat(
     @SerializedName("share_percent") val sharePercent: Int
 )
 
+data class MonthlyTrendPoint(
+    @SerializedName("month") val month: String = "",
+    @SerializedName("sales_count") val salesCount: Int = 0,
+    @SerializedName("revenue") val revenue: Double = 0.0
+)
+
 data class SalesAnalytics(
+    @SerializedName("period_label") val periodLabel: String? = "Ekim 2026",
+    @SerializedName("branch_label") val branchLabel: String? = "Tüm Şubeler / Genel",
+    @SerializedName("growth_pct") val growthPct: String? = "+%12.5",
     @SerializedName("monthly_sales_count") val monthlySalesCount: Int,
     @SerializedName("monthly_turnover") val monthlyTurnover: Double,
     @SerializedName("top_selling_brands") val topSellingBrands: List<BrandSalesStat>,
     @SerializedName("average_days_to_sell") val averageDaysToSell: Double,
-    @SerializedName("profit_margin_average") val profitMarginAverage: Double
+    @SerializedName("profit_margin_average") val profitMarginAverage: Double,
+    @SerializedName("monthly_trend") val monthlyTrend: List<MonthlyTrendPoint> = emptyList(),
+    @SerializedName("ai_note") val aiNote: String? = null
 )
 
 data class FuelPreferenceRatio(
@@ -496,11 +508,27 @@ data class FuelPreferenceRatio(
     @SerializedName("elektrik") val elektrik: Int
 )
 
+data class MarketPricePoint(
+    @SerializedName("month") val month: String = "",
+    @SerializedName("price") val price: Double = 0.0
+)
+
 data class MarketAnalytics(
+    @SerializedName("selected_model") val selectedModel: String? = "Volkswagen Tiguan (2020-2022)",
+    @SerializedName("region_label") val regionLabel: String? = "Tüm Türkiye",
+    @SerializedName("period_label") val periodLabel: String? = "Son 6 Ay",
     @SerializedName("market_trend") val marketTrend: String,
     @SerializedName("index_change_monthly") val indexChangeMonthly: String,
+    @SerializedName("avg_sale_days") val avgSaleDays: Int? = 18,
+    @SerializedName("demand_index") val demandIndex: Double? = 8.2,
+    @SerializedName("demand_label") val demandLabel: String? = "Yüksek (8.2/10)",
+    @SerializedName("price_min") val priceMin: Double? = 1550000.0,
+    @SerializedName("price_avg") val priceAvg: Double? = 1780000.0,
+    @SerializedName("price_max") val priceMax: Double? = 1950000.0,
+    @SerializedName("price_trend") val priceTrend: List<MarketPricePoint> = emptyList(),
     @SerializedName("most_searched_models") val mostSearchedModels: List<String>,
-    @SerializedName("fuel_preference_ratio") val fuelPreferenceRatio: FuelPreferenceRatio
+    @SerializedName("fuel_preference_ratio") val fuelPreferenceRatio: FuelPreferenceRatio,
+    @SerializedName("ai_note") val aiNote: String? = null
 )
 
 data class ArchiveItem(

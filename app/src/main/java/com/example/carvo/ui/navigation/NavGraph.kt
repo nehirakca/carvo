@@ -39,6 +39,7 @@ sealed class Screen(val route: String) {
     object ManageAppointments : Screen("manage_appointments")
     object CreateContract : Screen("create_contract")
     object StaffManagement : Screen("staff_management")
+    object Showroom : Screen("showroom")
     object VehicleDetail : Screen("vehicle_detail/{vehicleId}") {
         fun createRoute(vehicleId: String) = "vehicle_detail/$vehicleId"
     }
@@ -382,11 +383,29 @@ fun CarvoNavGraph(
             )
         }
 
-        // 7.1 PERSONEL YÖNETİMİ (Sadece Patron / ADMIN)
+        // 7.1 PERSONEL YÖNETİMİ (Sadece Patron / ADMIN — Düzenle & Sil destekli)
         composable(Screen.StaffManagement.route) {
-            StaffManagementScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
+            if (userRole == "ADMIN") {
+                AdminStaffManagementScreen(
+                    adminViewModel = adminViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            } else {
+                StaffManagementScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        // 7.2 CARVO SHOWROOM VİTRİN EKRANI (Satışta / ACTIVE araçlar)
+        composable(Screen.Showroom.route) {
+            CarvoShowroomScreen(
+                adminViewModel = adminViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToVehicleDetail = { vehicleId ->
+                    navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))
+                }
             )
         }
 
@@ -413,6 +432,12 @@ fun CarvoNavGraph(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToVehicleDetail = { vId ->
                     navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                },
+                onNavigateToAppointment = { vId ->
+                    navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                },
+                onNavigateToLoan = {
+                    navController.navigate(Screen.LoanCalculator.route)
                 }
             )
         }
