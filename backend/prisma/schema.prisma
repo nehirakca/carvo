@@ -60,6 +60,7 @@ model Vehicle {
   inspection_valid_until String?
   cover_image_url        String?
   images_json            String?
+  media_source           String?   // CAMERA_LIVE | GALLERY_PICKER
   location_city          String?   @default("İstanbul")
   location_district      String?   @default("Maslak")
   city_district          String?   @default("İstanbul/Maslak")

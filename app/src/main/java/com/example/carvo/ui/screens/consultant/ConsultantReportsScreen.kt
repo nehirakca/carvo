@@ -1,0 +1,23 @@
+package com.example.carvo.ui.screens.consultant
+
+import androidx.compose.runtime.Composable
+import com.example.carvo.ui.screens.ReportsScreen
+import com.example.carvo.ui.viewmodel.CarvoViewModel
+import com.example.carvo.ui.viewmodel.ConsultantViewModel
+
+/**
+ * Satış Danışmanı (CONSULTANT) Performans & Prim Raporları — Dosya Sahibi: Nehir Akca (feat/consultant-panel)
+ */
+@Composable
+fun ConsultantReportsScreen(
+    viewModel: CarvoViewModel,
+    consultantViewModel: ConsultantViewModel,
+    onNavigateTab: (String) -> Unit,
+    onNavigate: (String) -> Unit
+) {
+    ReportsScreen(
+        viewModel = viewModel,
+        onNavigateTab = onNavigateTab,
+        onNavigate = onNavigate
+    )
+}

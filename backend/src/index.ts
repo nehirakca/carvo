@@ -10,6 +10,8 @@ import customersRoutes from './routes/customers.routes';
 import appointmentsRoutes from './routes/appointments.routes';
 import contractsRoutes from './routes/contracts.routes';
 import extrasRoutes from './routes/extras.routes';
+import adminRoutes from './routes/admin.routes';
+import consultantRoutes from './routes/consultant.routes';
 import {
   valuationsRouter,
   loansRouter,
@@ -62,6 +64,8 @@ app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/appointments', appointmentsRoutes);
 app.use('/api/contracts', contractsRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/consultant', consultantRoutes);
 app.use('/api', extrasRoutes);
 
 // Geliştirici 2 (Paket B) Modüler Routerları

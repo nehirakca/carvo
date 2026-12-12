@@ -67,13 +67,13 @@ async function main() {
   const admins = await Promise.all([
     prisma.user.create({
       data: {
-        full_name: 'Nazife Boharalı (Genel Müdür)',
+        full_name: 'Kerem Karahan',
         email: 'admin@carvo.com',
         phone: '05321112233',
         password_hash: adminPassword,
         role: 'ADMIN',
         branch_id: 'CRV-MERKEZ-01',
-        avatar_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
+        avatar_url: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=200&q=80',
       },
     }),
     prisma.user.create({
