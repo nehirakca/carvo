@@ -1,4 +1,4 @@
-# Carvo (ZAYN Otomotiv) — Dijital Otomotiv Yönetimi Mobil Uygulaması
+# Carvo  — Dijital Otomotiv Yönetimi Mobil Uygulaması
 
 > **Proje Kodu:** `com.example.carvo` (Android Native Kotlin Jetpack Compose & Node.js/Express/TypeScript/Prisma REST API)  
 > **Sorumlu Geliştirici 1 (Paket A):** Nazife Boharalı (2022280143)  
@@ -16,7 +16,7 @@ Bu proje **Backend-First** stratejisiyle geliştirilmiştir. Kök dizinde:
 ├── backend/
 │   ├── prisma/
 │   │   ├── schema.prisma          # 6 Ortak Tablo (User, Vehicle, Customer, Appointment, Contract, ValuationAiLog)
-│   │   ├── seed.ts                # ZAYN Otomotiv başlangıç verileri (Admin, Danışman, Müşteri, 4 Araç)
+│   │   ├── seed.ts                #  Otomotiv başlangıç verileri (Admin, Danışman, Müşteri, 4 Araç)
 │   │   └── dev.db                 # SQLite veritabanı dosyası
 │   ├── src/
 │   │   ├── middleware/auth.ts     # JWT ve Rol Bazlı Yetkilendirme (RBAC)
