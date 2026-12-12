@@ -1,6 +1,7 @@
 package com.example.carvo.ui.screens.consultant
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,9 +28,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.model.ConsultantVehicle
+import com.example.carvo.data.util.ArchiveExportHelper
+import com.example.carvo.data.util.ExportedFileResult
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -48,11 +52,147 @@ fun ConsultantPortfolioScreen(
     onNavigateToVehicleDetail: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val vehicles by consultantViewModel.vehicles.collectAsState()
     val isLoading by consultantViewModel.isLoadingVehicles.collectAsState()
     val selectedFilter by consultantViewModel.selectedStatusFilter.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
+    var showExcelScopeDialog by remember { mutableStateOf(false) }
+    var isExportingExcel by remember { mutableStateOf(false) }
+    var exportedExcelFile by remember { mutableStateOf<ExportedFileResult?>(null) }
+
+    fun triggerPortfolioExcelExport(scopeKey: String) {
+        if (isExportingExcel) return
+        showExcelScopeDialog = false
+        scope.launch {
+            isExportingExcel = true
+            val result = ArchiveExportHelper.downloadConsultantVehiclesExcel(context, scopeKey)
+            isExportingExcel = false
+            result.onSuccess { exported ->
+                Toast.makeText(context, "Excel dosyası indirildi", Toast.LENGTH_SHORT).show()
+                exportedExcelFile = exported
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    err.localizedMessage ?: "Excel indirilemedi",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    // 3 Seçenekli Excel Dışa Aktarma Diyaloğu
+    if (showExcelScopeDialog) {
+        AlertDialog(
+            onDismissRequest = { showExcelScopeDialog = false },
+            containerColor = CarvoCardSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.TableChart,
+                    contentDescription = null,
+                    tint = CarvoGoldAccent,
+                    modifier = Modifier.size(36.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Araç Portföyünü Excel'e Aktar",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "İndirmek istediğiniz Excel kapsamını seçin:",
+                        color = CarvoTextSecondary,
+                        fontSize = 12.5.sp
+                    )
+
+                    PortfolioExcelOptionCard(
+                        title = "Araç Portföyümün Tümü",
+                        subtitle = "Tüm araçlar + Satılanlar & Kaporalılar sekmeleri",
+                        badge = "3 Sekme",
+                        onClick = { triggerPortfolioExcelExport("ALL") }
+                    )
+                    PortfolioExcelOptionCard(
+                        title = "Satışı Gerçekleşenler",
+                        subtitle = "Yalnızca satılan araçlar, alıcı ve toplam ciro",
+                        badge = "Satılanlar",
+                        onClick = { triggerPortfolioExcelExport("SOLD") }
+                    )
+                    PortfolioExcelOptionCard(
+                        title = "Kaporası Alınanlar",
+                        subtitle = "Yalnızca kaporalı araçlar ve kapora dökümü",
+                        badge = "Kaporalılar",
+                        onClick = { triggerPortfolioExcelExport("RESERVED") }
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showExcelScopeDialog = false }) {
+                    Text("Vazgeç", color = CarvoTextSecondary)
+                }
+            }
+        )
+    }
+
+    exportedExcelFile?.let { fileRes ->
+        AlertDialog(
+            onDismissRequest = { exportedExcelFile = null },
+            containerColor = CarvoCardSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.TableChart,
+                    contentDescription = null,
+                    tint = CarvoSuccessGreen,
+                    modifier = Modifier.size(38.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Excel Dosyası İndirildi",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "${fileRes.fileName}\n\nDosyayı Excel ile açabilir veya WhatsApp / E-posta üzerinden paylaşabilirsiniz.",
+                    color = CarvoTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = fileRes
+                        exportedExcelFile = null
+                        ArchiveExportHelper.openFile(context, target, "Portföy Excel Raporunu Paylaş")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
+                ) {
+                    Text("Excel ile Aç", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        val target = fileRes
+                        exportedExcelFile = null
+                        ArchiveExportHelper.shareFile(context, target, "Portföy Excel Raporunu Paylaş")
+                    },
+                    border = BorderStroke(1.dp, CarvoGoldAccent)
+                ) {
+                    Text("Paylaş", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     LaunchedEffect(Unit) {
         consultantViewModel.fetchVehicles(status = "ALL")
@@ -102,8 +242,28 @@ fun ConsultantPortfolioScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { consultantViewModel.fetchVehicles(status = selectedFilter) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = CarvoGoldAccent)
+                    Button(
+                        onClick = { showExcelScopeDialog = true },
+                        enabled = !isExportingExcel,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CarvoGoldAccent,
+                            contentColor = CarvoNavyDark
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        if (isExportingExcel) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = CarvoNavyDark
+                            )
+                        } else {
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Excel'e Aktar", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
@@ -453,6 +613,60 @@ private fun ConsultantVehiclePortfolioCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun PortfolioExcelOptionCard(
+    title: String,
+    subtitle: String,
+    badge: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = CarvoBackground,
+        border = BorderStroke(1.dp, CarvoBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = CarvoTextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = CarvoGoldLight
+            ) {
+                Text(
+                    text = badge,
+                    color = CarvoNavyDark,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
     }

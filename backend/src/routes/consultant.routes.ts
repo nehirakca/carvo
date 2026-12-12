@@ -3,6 +3,10 @@ import prisma from '../prisma';
 import { authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 import { computeDaysInStock, enrichVehicleForRole } from '../utils/portfolioHelpers';
+import {
+  streamConsultantCustomersExcel,
+  streamConsultantVehiclesExcel,
+} from '../utils/archiveExporter';
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Modülü Rotaları — /api/consultant/*
@@ -844,6 +848,33 @@ router.patch('/notifications/read-all', async (req: AuthenticatedRequest, res: R
     return sendSuccess(res, { updated: true }, 'Tüm danışman bildirimleri okundu işaretlendi');
   } catch (error: any) {
     return sendError(res, 'Bildirimler güncellenemedi: ' + error.message, 500);
+  }
+});
+
+// 9. GET /api/consultant/customers/export/excel
+// Danışmanın yalnızca kendine ait aktif müşterilerini Excel (.xlsx) olarak indirir
+router.get('/customers/export/excel', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await streamConsultantCustomersExcel(req.user!, res);
+  } catch (error: any) {
+    console.error('Consultant customers Excel export error:', error);
+    if (!res.headersSent) {
+      return sendError(res, 'Müşteri Excel raporu oluşturulamadı: ' + error.message, 500);
+    }
+  }
+});
+
+// 10. GET /api/consultant/vehicles/export/excel?scope=ALL|SOLD|RESERVED
+// Danışmanın araç portföyünü (Tümü / Satışı Gerçekleşenler / Kaporası Alınanlar) Excel (.xlsx) olarak indirir
+router.get('/vehicles/export/excel', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const scope = typeof req.query.scope === 'string' ? req.query.scope : 'ALL';
+    await streamConsultantVehiclesExcel(req.user!, scope, res);
+  } catch (error: any) {
+    console.error('Consultant vehicles Excel export error:', error);
+    if (!res.headersSent) {
+      return sendError(res, 'Araç portföyü Excel raporu oluşturulamadı: ' + error.message, 500);
+    }
   }
 });
 

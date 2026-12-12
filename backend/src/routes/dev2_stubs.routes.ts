@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
-import { sendSuccess } from '../utils/response';
+import { sendSuccess, sendError } from '../utils/response';
+import { authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
+import { streamArchiveExcel, streamArchivePdf } from '../utils/archiveExporter';
 
 // 1. Valuations Router (/api/valuations)
 export const valuationsRouter = Router();
@@ -217,3 +219,47 @@ archiveRouter.get('/', async (req: Request, res: Response) => {
     }, 'Arşiv kayıtları listelendi');
   }
 });
+
+// GET /api/archive/export/excel — Toplu Arşiv Excel (.xlsx) Dışa Aktarma (Rol Bazlı İzolasyon)
+archiveRouter.get(
+  '/export/excel',
+  authenticateToken,
+  requireRoles(['ADMIN', 'CONSULTANT']),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      if (!req.user) {
+        return sendError(res, 'Yetkilendirme gereklidir.', 401);
+      }
+      await streamArchiveExcel(req.user, res);
+    } catch (error: any) {
+      console.error('Archive Excel export error:', error);
+      if (!res.headersSent) {
+        return sendError(res, 'Excel raporu oluşturulamadı: ' + (error.message || error), 500);
+      }
+    }
+  }
+);
+
+// GET /api/archive/export/pdf/:type/:id — Tekil İşlem PDF Belgesi (vehicle | contract)
+archiveRouter.get(
+  '/export/pdf/:type/:id',
+  authenticateToken,
+  requireRoles(['ADMIN', 'CONSULTANT']),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      if (!req.user) {
+        return sendError(res, 'Yetkilendirme gereklidir.', 401);
+      }
+      const { type, id } = req.params;
+      const result = await streamArchivePdf(req.user, type, id, res);
+      if (result.errorStatus && !res.headersSent) {
+        return sendError(res, result.errorMessage || 'PDF oluşturulamadı.', result.errorStatus);
+      }
+    } catch (error: any) {
+      console.error('Archive PDF export error:', error);
+      if (!res.headersSent) {
+        return sendError(res, 'PDF belgesi oluşturulamadı: ' + (error.message || error), 500);
+      }
+    }
+  }
+);

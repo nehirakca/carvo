@@ -31,9 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.CreateCustomerRequest
 import com.example.carvo.data.model.Customer
+import com.example.carvo.data.util.ArchiveExportHelper
+import com.example.carvo.data.util.ExportedFileResult
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
+import kotlinx.coroutines.launch
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Müşterilerim Ekranı
@@ -48,6 +51,7 @@ fun MyCustomersScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val customers by consultantViewModel.customers.collectAsState()
     val isLoading by consultantViewModel.isLoadingCustomers.collectAsState()
     val errorMessage by consultantViewModel.errorMessage.collectAsState()
@@ -55,6 +59,8 @@ fun MyCustomersScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("ALL") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var isExportingExcel by remember { mutableStateOf(false) }
+    var exportedExcelFile by remember { mutableStateOf<ExportedFileResult?>(null) }
 
     LaunchedEffect(Unit) {
         consultantViewModel.fetchCustomers()
@@ -93,6 +99,60 @@ fun MyCustomersScreen(
         )
     }
 
+    exportedExcelFile?.let { fileRes ->
+        AlertDialog(
+            onDismissRequest = { exportedExcelFile = null },
+            containerColor = CarvoCardSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.TableChart,
+                    contentDescription = null,
+                    tint = CarvoSuccessGreen,
+                    modifier = Modifier.size(38.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Excel Dosyası İndirildi",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "${fileRes.fileName}\n\nMüşteri listenizi Excel ile açabilir veya paylaşabilirsiniz.",
+                    color = CarvoTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = fileRes
+                        exportedExcelFile = null
+                        ArchiveExportHelper.openFile(context, target, "Müşteri Listesini Paylaş")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
+                ) {
+                    Text("Excel ile Aç", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        val target = fileRes
+                        exportedExcelFile = null
+                        ArchiveExportHelper.shareFile(context, target, "Müşteri Listesini Paylaş")
+                    },
+                    border = BorderStroke(1.dp, CarvoGoldAccent)
+                ) {
+                    Text("Paylaş", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
@@ -118,8 +178,46 @@ fun MyCustomersScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { consultantViewModel.fetchCustomers() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = CarvoGoldAccent)
+                    Button(
+                        onClick = {
+                            if (!isExportingExcel) {
+                                scope.launch {
+                                    isExportingExcel = true
+                                    val result = ArchiveExportHelper.downloadConsultantCustomersExcel(context)
+                                    isExportingExcel = false
+                                    result.onSuccess { exported ->
+                                        Toast.makeText(context, "Excel dosyası indirildi", Toast.LENGTH_SHORT).show()
+                                        exportedExcelFile = exported
+                                    }.onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            err.localizedMessage ?: "Excel indirilemedi",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isExportingExcel,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CarvoGoldAccent,
+                            contentColor = CarvoNavyDark
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        if (isExportingExcel) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = CarvoNavyDark
+                            )
+                        } else {
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Excel'e Aktar", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)

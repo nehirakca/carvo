@@ -1,6 +1,7 @@
 package com.example.carvo.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,8 +24,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.VehicleSummary
+import com.example.carvo.data.util.ArchiveExportHelper
+import com.example.carvo.data.util.ExportedFileResult
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -442,15 +446,119 @@ fun ArchiveScreen(
     viewModel: CarvoViewModel,
     onNavigateBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val archive by viewModel.archiveSummary.collectAsState()
     val formatter = NumberFormat.getNumberInstance(Locale("tr", "TR"))
+
+    var isExportingExcel by remember { mutableStateOf(false) }
+    var exportedExcelFile by remember { mutableStateOf<ExportedFileResult?>(null) }
+    var downloadingPdfId by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) { viewModel.fetchArchive() }
+
+    exportedExcelFile?.let { fileRes ->
+        AlertDialog(
+            onDismissRequest = { exportedExcelFile = null },
+            containerColor = CarvoCardSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.TableChart,
+                    contentDescription = null,
+                    tint = CarvoSuccessGreen,
+                    modifier = Modifier.size(38.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Excel Dosyası İndirildi",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "${fileRes.fileName}\n\nDosyayı Excel ile açabilir veya paylaşabilirsiniz.",
+                    color = CarvoTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = fileRes
+                        exportedExcelFile = null
+                        ArchiveExportHelper.openFile(context, target, "Excel Raporunu Paylaş")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
+                ) {
+                    Text("Excel ile Aç", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        val target = fileRes
+                        exportedExcelFile = null
+                        ArchiveExportHelper.shareFile(context, target, "Excel Raporunu Paylaş")
+                    },
+                    border = BorderStroke(1.dp, CarvoGoldAccent)
+                ) {
+                    Text("Paylaş", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Satılan Araç & Sözleşme Arşivi", fontWeight = FontWeight.Bold, color = CarvoCardSurface) },
+                title = { Text("Arşiv", fontWeight = FontWeight.Bold, color = CarvoCardSurface) },
                 navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = CarvoCardSurface) } },
+                actions = {
+                    Button(
+                        onClick = {
+                            if (!isExportingExcel) {
+                                scope.launch {
+                                    isExportingExcel = true
+                                    val result = ArchiveExportHelper.downloadArchiveExcel(context)
+                                    isExportingExcel = false
+                                    result.onSuccess { exported ->
+                                        Toast.makeText(context, "Excel dosyası indirildi", Toast.LENGTH_SHORT).show()
+                                        exportedExcelFile = exported
+                                    }.onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            err.localizedMessage ?: "Excel indirilemedi",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isExportingExcel,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CarvoGoldAccent,
+                            contentColor = CarvoNavyDark
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        if (isExportingExcel) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = CarvoNavyDark
+                            )
+                        } else {
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Excel'e Aktar", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         }
@@ -478,11 +586,58 @@ fun ArchiveScreen(
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(a.items) { item ->
+                        val isBusy = downloadingPdfId == item.id
                         Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = CarvoCardSurface), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${item.brand} ${item.seriesModel} (${item.plate})", fontWeight = FontWeight.Bold, color = CarvoNavyPrimary)
                                 Text("Alıcı: ${item.buyerName ?: "-"} • ${formatter.format(item.soldPrice ?: item.price)} ₺", fontSize = 12.sp, color = CarvoGoldAccent, fontWeight = FontWeight.SemiBold)
                                 item.notaryNote?.let { Text(it, fontSize = 11.sp, color = CarvoTextSecondary) }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                HorizontalDivider(color = CarvoDivider)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            if (downloadingPdfId == null) {
+                                                scope.launch {
+                                                    downloadingPdfId = item.id
+                                                    val res = ArchiveExportHelper.downloadArchivePdf(
+                                                        context = context,
+                                                        type = "vehicle",
+                                                        id = item.id,
+                                                        label = item.plate
+                                                    )
+                                                    downloadingPdfId = null
+                                                    res.onSuccess { exported ->
+                                                        Toast.makeText(context, "PDF belgesi indirildi", Toast.LENGTH_SHORT).show()
+                                                        ArchiveExportHelper.openFile(context, exported, "PDF Belgesini Aç / Paylaş")
+                                                    }.onFailure { err ->
+                                                        Toast.makeText(context, err.localizedMessage ?: "PDF indirilemedi", Toast.LENGTH_LONG).show()
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        enabled = downloadingPdfId == null,
+                                        colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        if (isBusy) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = CarvoGoldAccent
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(15.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("PDF İndir", color = CarvoGoldLight, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }

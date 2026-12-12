@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.R
-import com.example.carvo.ui.components.NetworkSettingsDialog
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -152,8 +151,6 @@ fun ConsultantHomeScreen(
     val notifications by consultantViewModel.notifications.collectAsState()
     val performance by consultantViewModel.performance.collectAsState()
 
-    var showNetworkDialog by remember { mutableStateOf(false) }
-
     LaunchedEffect(Unit) {
         consultantViewModel.refreshDashboard()
     }
@@ -161,13 +158,6 @@ fun ConsultantHomeScreen(
     val unreadCount = notifications.count { !it.isRead }
     val pendingApprovalCount = vehicles.count { it.status == "PENDING_APPROVAL" }
     val upcomingApptsCount = appointments.count { it.status in listOf("PENDING", "CONFIRMED", "SCHEDULED") }
-
-    if (showNetworkDialog) {
-        NetworkSettingsDialog(
-            viewModel = viewModel,
-            onDismiss = { showNetworkDialog = false }
-        )
-    }
 
     // 12 Hızlı İşlem Kartı (6 Operasyon + 6 Analiz & Uzmanlık)
     val operationActions = remember(vehicles.size, pendingApprovalCount, customers.size, upcomingApptsCount) {
@@ -343,49 +333,30 @@ fun ConsultantHomeScreen(
                             }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = CarvoNavyLight.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.55f)),
+                            modifier = Modifier.clickable { onLogout() }
                         ) {
-                            IconButton(
-                                onClick = { showNetworkDialog = true },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(CarvoNavyLight.copy(alpha = 0.45f), CircleShape)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Dns,
-                                    contentDescription = "Sunucu Ayarları",
+                                    imageVector = Icons.Default.Logout,
+                                    contentDescription = "Çıkış Yap",
                                     tint = CarvoGoldAccent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = CarvoNavyLight.copy(alpha = 0.65f),
-                                border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.55f)),
-                                modifier = Modifier.clickable { onLogout() }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Logout,
-                                        contentDescription = "Çıkış Yap",
-                                        tint = CarvoGoldAccent,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Çıkış Yap",
-                                        color = CarvoCardSurface,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Çıkış Yap",
+                                    color = CarvoCardSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
