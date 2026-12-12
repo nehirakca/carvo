@@ -113,7 +113,7 @@ fun AdminArchiveScreen(
                             if (exportingExcel) return@Button
                             scope.launch {
                                 exportingExcel = true
-                                val res = ArchiveExportHelper.downloadArchiveExcel(context)
+                                val res = ArchiveExportHelper.downloadAdminArchiveExcel(context)
                                 exportingExcel = false
                                 res.onSuccess { file ->
                                     downloadedExcel = file
@@ -299,7 +299,7 @@ fun AdminArchiveScreen(
                                             onClick = {
                                                 scope.launch {
                                                     exportingPdfId = v.id
-                                                    val res = ArchiveExportHelper.downloadArchivePdf(context, "vehicle", v.id, v.plate)
+                                                    val res = ArchiveExportHelper.downloadAdminArchivePdf(context, "vehicle", v.id, v.plate)
                                                     exportingPdfId = null
                                                     res.onSuccess { file ->
                                                         snackbarHostState.showSnackbar("PDF İndirilenler klasörüne kaydedildi: ${file.fileName}")
@@ -357,7 +357,7 @@ fun AdminArchiveScreen(
                                             onClick = {
                                                 scope.launch {
                                                     exportingPdfId = c.id
-                                                    val res = ArchiveExportHelper.downloadArchivePdf(context, "contract", c.id, c.contractNo)
+                                                    val res = ArchiveExportHelper.downloadAdminArchivePdf(context, "contract", c.id, c.contractNo)
                                                     exportingPdfId = null
                                                     res.onSuccess { file ->
                                                         snackbarHostState.showSnackbar("Sözleşme PDF İndirilenler'e kaydedildi: ${file.fileName}")

@@ -425,37 +425,66 @@ fun CarvoNavGraph(
             )
         }
 
-        // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA
+        // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA (CONSULTANT için özel tasarım, ADMIN için gelişmiş akış)
         composable(Screen.AiAdvisor.route) {
-            AiAdvisorScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToVehicleDetail = { vId ->
-                    navController.navigate(Screen.VehicleDetail.createRoute(vId))
-                },
-                onNavigateToAppointment = { vId ->
-                    navController.navigate(Screen.CreateAppointment.createRoute(vId))
-                },
-                onNavigateToLoan = {
-                    navController.navigate(Screen.LoanCalculator.route)
-                }
-            )
+            if (userRole == "CONSULTANT") {
+                ConsultantAiAdvisorScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigate = { route -> navController.navigate(route) },
+                    onNavigateToVehicleDetail = { vId ->
+                        navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                    }
+                )
+            } else {
+                AiAdvisorScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToVehicleDetail = { vId ->
+                        navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                    },
+                    onNavigateToAppointment = { vId ->
+                        navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                    },
+                    onNavigateToLoan = {
+                        navController.navigate(Screen.LoanCalculator.route)
+                    }
+                )
+            }
         }
 
-        // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ
+        // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ (CONSULTANT için özel tasarım)
         composable(Screen.MarketAnalysis.route) {
-            MarketAnalysisScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            if (userRole == "CONSULTANT") {
+                ConsultantMarketAnalysisScreen(
+                    viewModel = viewModel,
+                    consultantViewModel = consultantViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateTab = navigateToTab
+                )
+            } else {
+                MarketAnalysisScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
 
-        // 12. GELİŞTİRİCİ 2: SATIŞ ANALİZİ
+        // 12. GELİŞTİRİCİ 2: SATIŞ ANALİZİ (CONSULTANT için özel tasarım)
         composable(Screen.SalesAnalysis.route) {
-            SalesAnalysisScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            if (userRole == "CONSULTANT") {
+                ConsultantSalesAnalysisScreen(
+                    viewModel = viewModel,
+                    consultantViewModel = consultantViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateTab = navigateToTab
+                )
+            } else {
+                SalesAnalysisScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
 
         // 13. ARŞİV (Rol Bazlı: ADMIN / CONSULTANT)

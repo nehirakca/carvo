@@ -960,7 +960,7 @@ fun ArchiveScreen(
                             if (exportingExcel) return@Button
                             scope.launch {
                                 exportingExcel = true
-                                val res = ArchiveExportHelper.downloadArchiveExcel(context)
+                                val res = ArchiveExportHelper.downloadAdminArchiveExcel(context)
                                 exportingExcel = false
                                 res.onSuccess { file ->
                                     downloadedExcel = file
@@ -978,8 +978,8 @@ fun ArchiveScreen(
                         if (exportingExcel) {
                             CircularProgressIndicator(color = CarvoNavyDark, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                         } else {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text("Excel (.xlsx)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -1016,13 +1016,13 @@ fun ArchiveScreen(
                                 Text("${item.brand} ${item.seriesModel} (${item.plate})", fontWeight = FontWeight.Bold, color = CarvoNavyPrimary)
                                 Text("Alıcı: ${item.buyerName ?: "-"} • ${formatter.format(item.soldPrice ?: item.price)} ₺", fontSize = 12.sp, color = CarvoGoldAccent, fontWeight = FontWeight.SemiBold)
                                 item.notaryNote?.let { Text(it, fontSize = 11.sp, color = CarvoTextSecondary) }
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     OutlinedButton(
                                         onClick = {
                                             scope.launch {
                                                 exportingPdfId = item.id
-                                                val res = ArchiveExportHelper.downloadArchivePdf(context, "vehicle", item.id, item.plate)
+                                                val res = ArchiveExportHelper.downloadAdminArchivePdf(context, "vehicle", item.id, item.plate)
                                                 exportingPdfId = null
                                                 res.onSuccess { file ->
                                                     snackbarHostState.showSnackbar("PDF İndirilenler'e kaydedildi: ${file.fileName}")
