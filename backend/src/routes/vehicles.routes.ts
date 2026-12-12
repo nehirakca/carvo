@@ -1,12 +1,15 @@
 import { Router, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
 import prisma from '../prisma';
 import { sendSuccess, sendError } from '../utils/response';
 import { optionalAuth, authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
+import { enrichVehicleForRole, computeAdminKpi, closeVehicleSaleRecord } from '../utils/portfolioHelpers';
 
 const router = Router();
 
 // GET /api/vehicles/lookup?plate=...&vin=...
-// (Plaka veya Şasi No ile Tramer / Muayene / Hasar Sorgulama)
 router.get('/lookup', async (req, res: Response) => {
   try {
     const plateRaw = (req.query.plate as string | undefined)?.trim();
@@ -16,11 +19,9 @@ router.get('/lookup', async (req, res: Response) => {
       return sendError(res, 'Lütfen sorgulanacak bir plaka veya şasi numarası (VIN) giriniz.', 400);
     }
 
-    // Normalizasyon (Örn: "34 abc 123" -> "34ABC123")
     const cleanPlate = plateRaw ? plateRaw.toUpperCase().replace(/\s+/g, '') : null;
     const cleanVin = vinRaw ? vinRaw.toUpperCase().replace(/\s+/g, '') : null;
 
-    // Veritabanında eşleşen araç var mı?
     let vehicle = null;
     if (cleanPlate) {
       const allVehicles = await prisma.vehicle.findMany();
@@ -37,7 +38,6 @@ router.get('/lookup', async (req, res: Response) => {
     const queryTargetPlate = cleanPlate || (vehicle ? vehicle.plate : '34 ABC 123');
     const queryTargetVin = cleanVin || (vehicle ? vehicle.vin : 'WVGZZZ5NZLM123456');
 
-    // Detaylı Sorgu Raporu Oluştur
     const lookupResult = {
       query_timestamp: new Date().toISOString(),
       report_no: `SBM-CRV-${Math.floor(100000 + Math.random() * 900000)}`,
@@ -49,11 +49,9 @@ router.get('/lookup', async (req, res: Response) => {
       color: vehicle ? vehicle.color : 'Beyaz',
       fuel_type: vehicle ? vehicle.fuel_type : 'Benzin',
       transmission: vehicle ? vehicle.transmission : 'Otomatik',
-      engine_capacity: '1498 cc',
-      engine_power: '150 HP',
+      engine_capacity: vehicle?.engine_capacity_cc ? `${vehicle.engine_capacity_cc} cc` : '1498 cc',
+      engine_power: vehicle?.engine_power_hp ? `${vehicle.engine_power_hp} HP` : '150 HP',
       chassis_status: 'Orijinal - Herhangi bir işlem görmemiştir.',
-      
-      // Hasar ve Tramer Bilgileri
       damage_status: vehicle ? vehicle.damage_status : '1 Parça Lokal Boyalı',
       tramer_count: vehicle && vehicle.tramer_amount > 0 ? 1 : 0,
       tramer_total_amount: vehicle ? vehicle.tramer_amount : 0,
@@ -63,31 +61,23 @@ router.get('/lookup', async (req, res: Response) => {
           amount: vehicle.tramer_amount,
           cause: 'ERP-Çarpma',
           source: 'Sigorta Bilgi Merkezi (SBM)',
-        }
+        },
       ] : [],
-
-      // Değişen ve Boyalı Parçalar
-      degisen_parcalar: vehicle && vehicle.damage_status?.toLowerCase().includes('değişen') 
-        ? ['Sağ Ön Çamurluk (Orijinal)'] 
+      degisen_parcalar: vehicle && vehicle.damage_status?.toLowerCase().includes('değişen')
+        ? ['Değişen Parça Mevcut (Ekspertiz Detayını İnceleyiniz)']
         : ['Değişen Parça Yok (Orijinal)'],
       boyali_parcalar: vehicle && vehicle.damage_status?.toLowerCase().includes('boya')
         ? [vehicle.damage_status]
         : ['Boya Yok (Orijinal Fabrika Boyası)'],
-
-      // Muayene Bilgileri
       last_inspection_date: '2025-04-15',
       last_inspection_km: vehicle ? `${Math.max(0, vehicle.km - 12000)} km` : '42.000 km',
       inspection_valid_until: vehicle?.inspection_valid_until || '2027-04-15',
       inspection_organization: 'TÜVTÜRK Araç Muayene İstasyonu',
       inspection_status: 'Kusursuz / Geçerli',
-
-      // Sigorta & Kasko Bilgileri
       sigorta_durumu: 'Aktif (Allianz Sigorta - Poliçe No: 2026/89412)',
       sigorta_valid_until: '2027-03-30',
       kasko_durumu: 'Aktif (Axa Sigorta - Poliçe No: 2026/34110)',
       kasko_valid_until: '2027-03-30',
-
-      // Çalıntı, Haciz ve Hak Mahrumiyeti
       calinti_haciz_durumu: 'Temiz / Hak Mahrumiyeti ve Rehin Yok',
       legal_restrictions: 'Satışa Engel Bir Durum Bulunmamaktadır (Noter Satışına Hazır).',
       source_registry: 'T.C. Emniyet Genel Müdürlüğü & TÜVTÜRK & SBM Ortak Veritabanı',
@@ -100,15 +90,55 @@ router.get('/lookup', async (req, res: Response) => {
   }
 });
 
+// GET /api/vehicles/kpi (Sadece Patron / ADMIN)
+router.get('/kpi', authenticateToken, requireRoles(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const kpi = await computeAdminKpi();
+    return sendSuccess(res, kpi, 'Portföy KPI verileri getirildi');
+  } catch (error: any) {
+    console.error('KPI error:', error);
+    return sendError(res, 'KPI verileri hesaplanamadı: ' + error.message, 500);
+  }
+});
+
+// POST /api/vehicles/upload-photo
+router.post('/upload-photo', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { image_base64, filename } = req.body;
+    if (!image_base64 || typeof image_base64 !== 'string') {
+      return sendError(res, 'Görsel verisi (image_base64) zorunludur.', 400);
+    }
+
+    const cleanBase64 = image_base64.replace(/^data:image\/\w+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+
+    const uploadsDir = path.join(process.cwd(), 'uploads');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+
+    const ext = filename?.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+    const fileName = `carvo_${crypto.randomUUID()}.${ext}`;
+    fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+
+    return sendSuccess(res, { url: `/uploads/${fileName}` }, 'Fotoğraf sunucuya yüklendi', 201);
+  } catch (error: any) {
+    console.error('Photo upload error:', error);
+    return sendError(res, 'Fotoğraf yüklenemedi: ' + error.message, 500);
+  }
+});
+
 // GET /api/vehicles
-// Araç portföyünü filtreleme ve arama ile listeler
-router.get('/', async (req, res: Response) => {
+router.get('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { q, status, brand, minPrice, maxPrice } = req.query;
+    const role = req.user?.role;
 
     const whereClause: any = {};
 
-    if (status && typeof status === 'string' && status !== 'ALL') {
+    if (role === 'CUSTOMER') {
+      whereClause.status = 'ACTIVE';
+    } else if (status && typeof status === 'string' && status !== 'ALL') {
       whereClause.status = status;
     }
 
@@ -135,6 +165,8 @@ router.get('/', async (req, res: Response) => {
       where: whereClause,
       orderBy: { created_at: 'desc' },
       include: {
+        expenses: { orderBy: { created_at: 'desc' } },
+        sale: true,
         consultant: {
           select: { id: true, full_name: true, phone: true },
         },
@@ -144,7 +176,8 @@ router.get('/', async (req, res: Response) => {
       },
     });
 
-    return sendSuccess(res, vehicles, `${vehicles.length} adet araç listelendi`);
+    const enriched = vehicles.map((v) => enrichVehicleForRole(v, role));
+    return sendSuccess(res, enriched, `${enriched.length} adet araç listelendi`);
   } catch (error: any) {
     console.error('List vehicles error:', error);
     return sendError(res, 'Araçlar listelenirken hata oluştu: ' + error.message, 500);
@@ -152,7 +185,6 @@ router.get('/', async (req, res: Response) => {
 });
 
 // POST /api/vehicles
-// Yeni araç ekleme (Danışman -> PENDING_APPROVAL, Admin -> ACTIVE)
 router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const {
@@ -166,21 +198,33 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
       transmission,
       body_type,
       color,
+      engine_power_hp,
+      engine_capacity_cc,
+      traction,
       price,
       cost_price,
+      status: requestedStatus,
       acquisition_type,
       damage_status,
+      expertise_json,
+      engine_mechanic_status,
+      mechanic_notes,
       tramer_amount,
       inspection_valid_until,
       cover_image_url,
       images_json,
+      location_city,
+      location_district,
+      location_address,
+      location_lat,
+      location_lng,
+      initial_expenses,
     } = req.body;
 
     if (!plate || !vin || !brand || !series_model || !year || km === undefined || !fuel_type || !transmission || price === undefined) {
       return sendError(res, 'Gerekli temel araç alanları eksik (Plaka, Şasi No, Marka, Model, Yıl, KM, Yakıt, Vites, Fiyat zorunludur).', 400);
     }
 
-    // Plaka / VIN benzersizlik kontrolü
     const cleanPlate = plate.trim().toUpperCase();
     const cleanVin = vin.trim().toUpperCase();
 
@@ -194,10 +238,11 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
       return sendError(res, `'${cleanVin}' şasi numaralı araç zaten sistemde kayıtlı.`, 400);
     }
 
-    // Rol bazlı statü belirleme
     const userRole = req.user?.role || 'CONSULTANT';
-    const status = userRole === 'ADMIN' ? 'ACTIVE' : 'PENDING_APPROVAL';
-    const approvedBy = userRole === 'ADMIN' ? req.user?.id : null;
+    const status = userRole === 'ADMIN'
+      ? (requestedStatus && ['ACTIVE', 'PREPARATION'].includes(requestedStatus) ? requestedStatus : 'ACTIVE')
+      : 'PENDING_APPROVAL';
+    const approvedBy = userRole === 'ADMIN' && status === 'ACTIVE' ? req.user?.id : null;
     const consultantId = req.user?.id || null;
 
     const newVehicle = await prisma.vehicle.create({
@@ -212,33 +257,210 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
         transmission,
         body_type: body_type || 'Sedan',
         color: color || 'Beyaz',
+        engine_power_hp: engine_power_hp ? parseInt(engine_power_hp.toString(), 10) : null,
+        engine_capacity_cc: engine_capacity_cc ? parseInt(engine_capacity_cc.toString(), 10) : null,
+        traction: traction || 'Önden Çekiş',
         price: parseFloat(price.toString()),
         cost_price: cost_price ? parseFloat(cost_price.toString()) : null,
         status,
         acquisition_type: acquisition_type || 'OWN',
         damage_status: damage_status || 'Hatasız / Boyasız',
+        expertise_json: expertise_json ? (typeof expertise_json === 'string' ? expertise_json : JSON.stringify(expertise_json)) : null,
+        engine_mechanic_status: engine_mechanic_status || 'Kusursuz (%95+)',
+        mechanic_notes: mechanic_notes || null,
         tramer_amount: tramer_amount ? parseFloat(tramer_amount.toString()) : 0,
         inspection_valid_until: inspection_valid_until || null,
         cover_image_url: cover_image_url || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80',
         images_json: images_json ? (typeof images_json === 'string' ? images_json : JSON.stringify(images_json)) : null,
+        location_city: location_city || 'İstanbul',
+        location_district: location_district || 'Maslak',
+        location_address: location_address || null,
+        location_lat: location_lat !== undefined && location_lat !== null ? parseFloat(location_lat.toString()) : null,
+        location_lng: location_lng !== undefined && location_lng !== null ? parseFloat(location_lng.toString()) : null,
         consultant_id: consultantId,
         approved_by: approvedBy,
       },
+      include: { expenses: true },
     });
 
-    const msg = userRole === 'ADMIN' 
-      ? 'Araç doğrudan yönetici onayıyla aktif olarak eklendi' 
-      : 'İlan başarıyla oluşturuldu ve Yönetici Onayına (PENDING_APPROVAL) gönderildi';
+    if (Array.isArray(initial_expenses) && initial_expenses.length > 0) {
+      await prisma.vehicleExpense.createMany({
+        data: initial_expenses
+          .filter((e: any) => e && Number(e.amount) > 0)
+          .map((e: any) => ({
+            vehicle_id: newVehicle.id,
+            category: e.category || 'EKSPERTIZ',
+            amount: parseFloat(e.amount.toString()),
+            description: e.description || null,
+          })),
+      });
+    }
 
-    return sendSuccess(res, newVehicle, msg, 201);
+    if (status === 'PENDING_APPROVAL') {
+      await prisma.notification.create({
+        data: {
+          target_role: 'ADMIN',
+          title: 'Yeni İlan Onayı Bekliyor',
+          message: `${req.user?.full_name || 'Danışman'}, ${cleanPlate} plakalı ${brand} ${series_model} ilanını onayınıza gönderdi.`,
+          category: 'APPROVAL',
+          related_id: newVehicle.id,
+        },
+      });
+    }
+
+    const freshVehicle = await prisma.vehicle.findUnique({
+      where: { id: newVehicle.id },
+      include: {
+        expenses: true,
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
+      },
+    });
+
+    const msg = status === 'ACTIVE'
+      ? 'Araç doğrudan yönetici onayıyla aktif olarak yayına alındı'
+      : status === 'PREPARATION'
+        ? 'Araç Hazırlıkta statüsüyle portföye kaydedildi'
+        : 'İlan başarıyla oluşturuldu ve Yönetici Onayına (PENDING_APPROVAL) gönderildi';
+
+    return sendSuccess(res, enrichVehicleForRole(freshVehicle, userRole), msg, 201);
   } catch (error: any) {
     console.error('Create vehicle error:', error);
     return sendError(res, 'Araç kaydedilemedi: ' + error.message, 500);
   }
 });
 
-// PATCH /api/vehicles/:id/approve
-// Sadece ADMIN onaylayabilir
+// POST /api/vehicles/:id/expenses (Sadece ADMIN)
+router.post('/:id/expenses', authenticateToken, requireRoles(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { category, amount, description } = req.body;
+
+    if (!category || amount === undefined || Number(amount) <= 0) {
+      return sendError(res, 'Geçerli bir masraf kategorisi ve tutar giriniz.', 400);
+    }
+
+    const vehicle = await prisma.vehicle.findUnique({ where: { id } });
+    if (!vehicle) {
+      return sendError(res, 'Araç bulunamadı.', 404);
+    }
+
+    await prisma.vehicleExpense.create({
+      data: {
+        vehicle_id: id,
+        category,
+        amount: parseFloat(amount.toString()),
+        description: description ? String(description).trim() : null,
+      },
+    });
+
+    const updated = await prisma.vehicle.findUnique({
+      where: { id },
+      include: {
+        expenses: { orderBy: { created_at: 'desc' } },
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
+      },
+    });
+
+    return sendSuccess(res, enrichVehicleForRole(updated, req.user?.role), 'Masraf kalemi eklendi ve toplam maliyet güncellendi', 201);
+  } catch (error: any) {
+    return sendError(res, 'Masraf eklenemedi: ' + error.message, 500);
+  }
+});
+
+// PATCH /api/vehicles/:id/price (Sadece ADMIN)
+router.patch('/:id/price', authenticateToken, requireRoles(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { price, status } = req.body;
+
+    if (price === undefined || Number(price) <= 0) {
+      return sendError(res, 'Geçerli bir satış fiyatı giriniz.', 400);
+    }
+
+    const data: any = { price: parseFloat(price.toString()) };
+    if (status && ['ACTIVE', 'PREPARATION', 'RESERVED', 'ARCHIVED'].includes(status)) {
+      data.status = status;
+    }
+
+    const updated = await prisma.vehicle.update({
+      where: { id },
+      data,
+      include: {
+        expenses: { orderBy: { created_at: 'desc' } },
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
+      },
+    });
+
+    return sendSuccess(res, enrichVehicleForRole(updated, req.user?.role), 'Hedef satış fiyatı güncellendi');
+  } catch (error: any) {
+    return sendError(res, 'Fiyat güncellenemedi: ' + error.message, 500);
+  }
+});
+
+// PATCH /api/vehicles/:id/status (Sadece ADMIN)
+router.patch('/:id/status', authenticateToken, requireRoles(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status, deposit_amount, deposit_note } = req.body;
+
+    if (!status || !['ACTIVE', 'PREPARATION', 'RESERVED', 'PENDING_APPROVAL', 'ARCHIVED'].includes(status)) {
+      return sendError(res, 'Geçersiz araç statüsü.', 400);
+    }
+
+    const data: any = { status };
+    if (deposit_amount !== undefined) {
+      data.deposit_amount = parseFloat(deposit_amount.toString());
+    }
+    if (deposit_note !== undefined) {
+      data.deposit_note = deposit_note;
+    }
+    if (status === 'ACTIVE') {
+      data.approved_by = req.user?.id;
+    }
+
+    const updated = await prisma.vehicle.update({
+      where: { id },
+      data,
+      include: {
+        expenses: { orderBy: { created_at: 'desc' } },
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
+      },
+    });
+
+    return sendSuccess(res, enrichVehicleForRole(updated, req.user?.role), `Araç durumu güncellendi: ${status}`);
+  } catch (error: any) {
+    return sendError(res, 'Statü güncellenemedi: ' + error.message, 500);
+  }
+});
+
+// POST /api/vehicles/:id/sell (Tek Adımlı Satış Kapatma - Sadece ADMIN)
+router.post('/:id/sell', authenticateToken, requireRoles(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const updated = await closeVehicleSaleRecord(id, req.body, req.user?.id);
+    return sendSuccess(
+      res,
+      enrichVehicleForRole(updated, req.user?.role),
+      `'${updated.plate}' plakalı araç satıldı olarak kapatıldı!`
+    );
+  } catch (error: any) {
+    const msg = String(error.message || '');
+    if (msg.startsWith('VALIDATION:')) {
+      return sendError(res, msg.replace('VALIDATION:', ''), 400);
+    }
+    if (msg.startsWith('NOT_FOUND:')) {
+      return sendError(res, msg.replace('NOT_FOUND:', ''), 404);
+    }
+    console.error('Sell vehicle error:', error);
+    return sendError(res, 'Satış kapatılamadı: ' + msg, 500);
+  }
+});
+
+// PATCH /api/vehicles/:id/approve (Sadece ADMIN)
 router.patch('/:id/approve', authenticateToken, requireRoles(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
@@ -254,9 +476,29 @@ router.patch('/:id/approve', authenticateToken, requireRoles(['ADMIN']), async (
         status: 'ACTIVE',
         approved_by: req.user?.id,
       },
+      include: {
+        expenses: { orderBy: { created_at: 'desc' } },
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
+      },
     });
 
-    return sendSuccess(res, updatedVehicle, `'${updatedVehicle.plate}' plakalı araç ilanı başarıyla onaylandı ve yayına alındı.`);
+    await prisma.notification.create({
+      data: {
+        target_role: 'CONSULTANT',
+        user_id: vehicle.consultant_id,
+        title: `İlanınız Onaylandı: ${vehicle.plate}`,
+        message: `${vehicle.brand} ${vehicle.series_model} ilanınız yönetici tarafından onaylanarak yayına alındı.`,
+        category: 'APPROVAL',
+        related_id: vehicle.id,
+      },
+    });
+
+    return sendSuccess(
+      res,
+      enrichVehicleForRole(updatedVehicle, req.user?.role),
+      `'${updatedVehicle.plate}' plakalı araç ilanı başarıyla onaylandı ve yayına alındı.`
+    );
   } catch (error: any) {
     console.error('Approve vehicle error:', error);
     return sendError(res, 'İlan onaylanırken hata oluştu: ' + error.message, 500);
@@ -264,14 +506,15 @@ router.patch('/:id/approve', authenticateToken, requireRoles(['ADMIN']), async (
 });
 
 // GET /api/vehicles/:id
-router.get('/:id', async (req, res: Response) => {
+router.get('/:id', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
     const vehicle = await prisma.vehicle.findUnique({
       where: { id },
       include: {
-        consultant: true,
-        approver: true,
+        expenses: { orderBy: { created_at: 'desc' } },
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
       },
     });
 
@@ -279,7 +522,7 @@ router.get('/:id', async (req, res: Response) => {
       return sendError(res, 'Araç bulunamadı.', 404);
     }
 
-    return sendSuccess(res, vehicle, 'Araç detayları getirildi');
+    return sendSuccess(res, enrichVehicleForRole(vehicle, req.user?.role), 'Araç detayları getirildi');
   } catch (error: any) {
     return sendError(res, 'Araç getirilemedi: ' + error.message, 500);
   }

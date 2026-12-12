@@ -9,6 +9,13 @@ data class ApiResponse<T>(
     @SerializedName("data") val data: T?
 )
 
+data class HealthResponse(
+    @SerializedName("status") val status: String?,
+    @SerializedName("database") val database: String?,
+    @SerializedName("version") val version: String?,
+    @SerializedName("uptime") val uptime: Double?
+)
+
 // 2. Auth & Kullanıcı Modelleri
 data class User(
     @SerializedName("id") val id: String,
@@ -46,7 +53,77 @@ data class LoginResponse(
     @SerializedName("user") val user: User
 )
 
-// 3. Araç Portföy Modelleri
+// 3. Araç Portföy, Masraf & Satış Kapatma Modelleri
+data class VehicleExpense(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("vehicle_id") val vehicleId: String = "",
+    @SerializedName("category") val category: String,
+    @SerializedName("amount") val amount: Double,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class CreateExpenseRequest(
+    @SerializedName("category") val category: String,
+    @SerializedName("amount") val amount: Double,
+    @SerializedName("description") val description: String? = null
+)
+
+data class UpdatePriceRequest(
+    @SerializedName("price") val price: Double,
+    @SerializedName("status") val status: String? = null
+)
+
+data class UpdateVehicleStatusRequest(
+    @SerializedName("status") val status: String,
+    @SerializedName("deposit_amount") val depositAmount: Double? = null,
+    @SerializedName("deposit_note") val depositNote: String? = null
+)
+
+data class TradeInVehicleInput(
+    @SerializedName("plate") val plate: String,
+    @SerializedName("brand") val brand: String,
+    @SerializedName("series_model") val seriesModel: String,
+    @SerializedName("year") val year: Int,
+    @SerializedName("km") val km: Int,
+    @SerializedName("cost_price") val costPrice: Double,
+    @SerializedName("fuel_type") val fuelType: String = "Benzin",
+    @SerializedName("transmission") val transmission: String = "Otomatik"
+)
+
+data class CloseSaleRequest(
+    @SerializedName("sold_price") val soldPrice: Double,
+    @SerializedName("buyer_name") val buyerName: String,
+    @SerializedName("buyer_phone") val buyerPhone: String?,
+    @SerializedName("payment_method") val paymentMethod: String,
+    @SerializedName("remaining_balance") val remainingBalance: Double? = 0.0,
+    @SerializedName("sold_at") val soldAt: String? = null,
+    @SerializedName("notary_note") val notaryNote: String? = null,
+    @SerializedName("trade_in_vehicle") val tradeInVehicle: TradeInVehicleInput? = null
+)
+
+data class PortfolioKpi(
+    @SerializedName("active_count") val activeCount: Int = 0,
+    @SerializedName("active_total_cost") val activeTotalCost: Double = 0.0,
+    @SerializedName("active_market_value") val activeMarketValue: Double = 0.0,
+    @SerializedName("preparation_count") val preparationCount: Int = 0,
+    @SerializedName("preparation_total_expense") val preparationTotalExpense: Double = 0.0,
+    @SerializedName("pending_approval_count") val pendingApprovalCount: Int = 0,
+    @SerializedName("monthly_sold_count") val monthlySoldCount: Int = 0,
+    @SerializedName("monthly_turnover") val monthlyTurnover: Double = 0.0,
+    @SerializedName("monthly_net_profit") val monthlyNetProfit: Double = 0.0,
+    @SerializedName("average_days_to_sell") val averageDaysToSell: Double = 0.0
+)
+
+data class UploadPhotoRequest(
+    @SerializedName("image_base64") val imageBase64: String,
+    @SerializedName("filename") val filename: String? = null
+)
+
+data class UploadPhotoResponse(
+    @SerializedName("url") val url: String
+)
+
 data class Vehicle(
     @SerializedName("id") val id: String,
     @SerializedName("plate") val plate: String,
@@ -63,19 +140,87 @@ data class Vehicle(
     @SerializedName("engine_capacity_cc") val engineCapacityCc: Int? = null,
     @SerializedName("traction") val traction: String? = null,
     @SerializedName("price") val price: Double,
-    @SerializedName("cost_price") val costPrice: Double?,
-    @SerializedName("status") val status: String, // DRAFT, PENDING_APPROVAL, ACTIVE, RESERVED, SOLD, ARCHIVED
+    @SerializedName("cost_price") val costPrice: Double? = null,
+    @SerializedName("total_expenses") val totalExpenses: Double? = null,
+    @SerializedName("total_cost") val totalCost: Double? = null,
+    @SerializedName("estimated_net_profit") val estimatedNetProfit: Double? = null,
+    @SerializedName("profit_margin_pct") val profitMarginPct: Double? = null,
+    @SerializedName("days_in_stock") val daysInStock: Int? = null,
+    @SerializedName("status") val status: String, // DRAFT, PENDING_APPROVAL, PREPARATION, ACTIVE, RESERVED, SOLD, ARCHIVED
     @SerializedName("acquisition_type") val acquisitionType: String?, // OWN, CONSIGNMENT, TRADE_IN
     @SerializedName("damage_status") val damageStatus: String?,
+    @SerializedName("expertise_json") val expertiseJson: String? = null,
+    @SerializedName("engine_mechanic_status") val engineMechanicStatus: String? = null,
+    @SerializedName("mechanic_notes") val mechanicNotes: String? = null,
     @SerializedName("tramer_amount") val tramerAmount: Double,
     @SerializedName("inspection_valid_until") val inspectionValidUntil: String?,
     @SerializedName("cover_image_url") val coverImageUrl: String?,
     @SerializedName("images_json") val imagesJson: String?,
+    @SerializedName("location_city") val locationCity: String? = null,
+    @SerializedName("location_district") val locationDistrict: String? = null,
+    @SerializedName("city_district") val cityDistrict: String? = null,
+    @SerializedName("location_address") val locationAddress: String? = null,
+    @SerializedName("location_lat") val locationLat: Double? = null,
+    @SerializedName("location_lng") val locationLng: Double? = null,
+    @SerializedName("stock_entry_date") val stockEntryDate: String? = null,
+    @SerializedName("deposit_amount") val depositAmount: Double? = null,
+    @SerializedName("deposit_note") val depositNote: String? = null,
+    @SerializedName("sold_price") val soldPrice: Double? = null,
+    @SerializedName("sold_at") val soldAt: String? = null,
+    @SerializedName("buyer_name") val buyerName: String? = null,
+    @SerializedName("buyer_phone") val buyerPhone: String? = null,
+    @SerializedName("payment_method") val paymentMethod: String? = null,
+    @SerializedName("remaining_balance") val remainingBalance: Double? = null,
+    @SerializedName("notary_note") val notaryNote: String? = null,
+    @SerializedName("trade_in_vehicle_id") val tradeInVehicleId: String? = null,
     @SerializedName("consultant_id") val consultantId: String?,
     @SerializedName("approved_by") val approvedBy: String?,
     @SerializedName("created_at") val createdAt: String?,
-    @SerializedName("consultant") val consultant: UserSummary?,
-    @SerializedName("approver") val approver: UserSummary?
+    @SerializedName("expenses") val expenses: List<VehicleExpense>? = null,
+    @SerializedName("sale") val sale: VehicleSale? = null,
+    @SerializedName("consultant") val consultant: UserSummary? = null,
+    @SerializedName("approver") val approver: UserSummary? = null
+)
+
+data class VehicleSale(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("vehicle_id") val vehicleId: String = "",
+    @SerializedName("buyer_name") val buyerName: String = "",
+    @SerializedName("buyer_phone") val buyerPhone: String? = null,
+    @SerializedName("final_sale_price") val finalSalePrice: Double = 0.0,
+    @SerializedName("total_cost_snapshot") val totalCostSnapshot: Double = 0.0,
+    @SerializedName("net_profit") val netProfit: Double = 0.0,
+    @SerializedName("payment_method") val paymentMethod: String = "CASH",
+    @SerializedName("remaining_balance") val remainingBalance: Double = 0.0,
+    @SerializedName("trade_in_vehicle_id") val tradeInVehicleId: String? = null,
+    @SerializedName("sale_date") val saleDate: String? = null,
+    @SerializedName("days_in_stock") val daysInStock: Int = 1,
+    @SerializedName("notary_note") val notaryNote: String? = null
+)
+
+data class PortfolioResponse(
+    @SerializedName("kpi") val kpi: PortfolioKpi? = null,
+    @SerializedName("vehicles") val vehicles: List<Vehicle> = emptyList()
+)
+
+data class ReportSummary(
+    @SerializedName("role") val role: String = "CUSTOMER",
+    @SerializedName("active_vehicles") val activeVehicles: Int = 0,
+    @SerializedName("active_market_value") val activeMarketValue: Double = 0.0,
+    @SerializedName("preparation_vehicles") val preparationVehicles: Int = 0,
+    @SerializedName("pending_approvals") val pendingApprovals: Int = 0,
+    @SerializedName("sold_this_month") val soldThisMonth: Int = 0,
+    @SerializedName("monthly_turnover") val monthlyTurnover: Double = 0.0,
+    @SerializedName("monthly_net_profit") val monthlyNetProfit: Double = 0.0,
+    @SerializedName("pending_appointments") val pendingAppointments: Int = 0,
+    @SerializedName("total_contracts") val totalContracts: Int = 0,
+    @SerializedName("total_customers") val totalCustomers: Int = 0,
+    @SerializedName("total_appointments") val totalAppointments: Int = 0,
+    @SerializedName("my_appointments") val myAppointments: Int = 0,
+    @SerializedName("confirmed_appointments") val confirmedAppointments: Int = 0,
+    @SerializedName("favorites_count") val favoritesCount: Int = 0,
+    @SerializedName("active_showroom_count") val activeShowroomCount: Int = 0,
+    @SerializedName("average_days_to_sell") val averageDaysToSell: Double = 0.0
 )
 
 data class VehicleSummary(
@@ -103,12 +248,23 @@ data class CreateVehicleRequest(
     @SerializedName("traction") val traction: String? = null,
     @SerializedName("price") val price: Double,
     @SerializedName("cost_price") val costPrice: Double?,
+    @SerializedName("status") val status: String? = null,
     @SerializedName("acquisition_type") val acquisitionType: String?,
     @SerializedName("damage_status") val damageStatus: String?,
+    @SerializedName("expertise_json") val expertiseJson: String? = null,
+    @SerializedName("engine_mechanic_status") val engineMechanicStatus: String? = null,
+    @SerializedName("mechanic_notes") val mechanicNotes: String? = null,
     @SerializedName("tramer_amount") val tramerAmount: Double?,
     @SerializedName("inspection_valid_until") val inspectionValidUntil: String?,
     @SerializedName("cover_image_url") val coverImageUrl: String?,
-    @SerializedName("images_json") val imagesJson: String?
+    @SerializedName("images_json") val imagesJson: String?,
+    @SerializedName("location_city") val locationCity: String? = null,
+    @SerializedName("location_district") val locationDistrict: String? = null,
+    @SerializedName("city_district") val cityDistrict: String? = null,
+    @SerializedName("location_address") val locationAddress: String? = null,
+    @SerializedName("location_lat") val locationLat: Double? = null,
+    @SerializedName("location_lng") val locationLng: Double? = null,
+    @SerializedName("initial_expenses") val initialExpenses: List<CreateExpenseRequest>? = null
 )
 
 // 4. Plaka / Şasi Sorgulama Modelleri
@@ -148,8 +304,8 @@ data class Customer(
     @SerializedName("tc_tax_no") val tcTaxNo: String?,
     @SerializedName("phone") val phone: String,
     @SerializedName("email") val email: String?,
-    @SerializedName("customer_type") val customerType: String, // BUYER, SELLER, TRADE_IN, FLEET
-    @SerializedName("lead_status") val leadStatus: String, // POTENTIAL, CREDIT_STAGE, NEGOTIATION, CLOSED
+    @SerializedName("customer_type") val customerType: String,
+    @SerializedName("lead_status") val leadStatus: String,
     @SerializedName("interested_vehicle_id") val interestedVehicleId: String?,
     @SerializedName("budget_min") val budgetMin: Double?,
     @SerializedName("budget_max") val budgetMax: Double?,
@@ -187,7 +343,7 @@ data class Appointment(
     @SerializedName("appointment_date") val appointmentDate: String,
     @SerializedName("appointment_time") val appointmentTime: String,
     @SerializedName("type") val type: String, // TEST_DRIVE, APPRAISAL, DELIVERY, CONTRACT
-    @SerializedName("status") val status: String, // SCHEDULED, COMPLETED, CANCELLED
+    @SerializedName("status") val status: String, // PENDING, CONFIRMED, SCHEDULED, COMPLETED, CANCELLED
     @SerializedName("vehicle_id") val vehicleId: String?,
     @SerializedName("customer_id") val customerId: String,
     @SerializedName("consultant_id") val consultantId: String,
@@ -208,21 +364,27 @@ data class CreateAppointmentRequest(
     @SerializedName("notes") val notes: String?
 )
 
+data class UpdateAppointmentRequest(
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("consultant_id") val consultantId: String? = null,
+    @SerializedName("notes") val notes: String? = null
+)
+
 // 7. Sözleşme Modelleri
 data class Contract(
     @SerializedName("id") val id: String,
     @SerializedName("contract_no") val contractNo: String,
-    @SerializedName("contract_type") val contractType: String, // SALE, CONSIGNMENT, DEPOSIT
+    @SerializedName("contract_type") val contractType: String,
     @SerializedName("seller_name") val sellerName: String,
     @SerializedName("seller_tax_tc") val sellerTaxTc: String,
     @SerializedName("buyer_name") val buyerName: String,
     @SerializedName("buyer_tc") val buyerTc: String,
     @SerializedName("vehicle_id") val vehicleId: String,
     @SerializedName("total_price") val totalPrice: Double,
-    @SerializedName("payment_method") val paymentMethod: String, // CASH, EFT, CREDIT, OTHER
+    @SerializedName("payment_method") val paymentMethod: String,
     @SerializedName("deposit_amount") val depositAmount: Double,
     @SerializedName("delivery_date") val deliveryDate: String,
-    @SerializedName("status") val status: String, // DRAFT, SIGNED, ARCHIVED
+    @SerializedName("status") val status: String,
     @SerializedName("pdf_url") val pdfUrl: String?,
     @SerializedName("created_at") val createdAt: String?,
     @SerializedName("vehicle") val vehicle: VehicleSummary?
@@ -241,7 +403,37 @@ data class CreateContractRequest(
     @SerializedName("delivery_date") val deliveryDate: String
 )
 
-// 8. Geliştirici 2 İçin Ortak Modeller (Değerleme, Kredi, AI)
+// 8. Favori ve Bildirim Modelleri
+data class FavoriteToggleRequest(
+    @SerializedName("vehicle_id") val vehicleId: String
+)
+
+data class FavoriteToggleResponse(
+    @SerializedName("favorited") val favorited: Boolean,
+    @SerializedName("vehicle_ids") val vehicleIds: List<String>
+)
+
+data class AppNotification(
+    @SerializedName("id") val id: String,
+    @SerializedName("target_role") val targetRole: String?,
+    @SerializedName("user_id") val userId: String?,
+    @SerializedName("title") val title: String,
+    @SerializedName("message") val message: String,
+    @SerializedName("category") val category: String,
+    @SerializedName("related_id") val relatedId: String?,
+    @SerializedName("is_read") val isRead: Boolean,
+    @SerializedName("created_at") val createdAt: String?
+)
+
+// 9. Geliştirici 2 Modelleri (Değerleme, Kredi, AI, Analiz, Arşiv)
+data class ValuationRequest(
+    @SerializedName("brand") val brand: String,
+    @SerializedName("series_model") val seriesModel: String,
+    @SerializedName("year") val year: Int,
+    @SerializedName("km") val km: Int,
+    @SerializedName("damage_status") val damageStatus: String
+)
+
 data class ValuationResult(
     @SerializedName("brand") val brand: String,
     @SerializedName("series_model") val seriesModel: String,
@@ -251,7 +443,15 @@ data class ValuationResult(
     @SerializedName("estimated_avg") val estimatedAvg: Double,
     @SerializedName("estimated_max") val estimatedMax: Double,
     @SerializedName("demand_index") val demandIndex: Double,
+    @SerializedName("market_liquidity_days") val marketLiquidityDays: Int? = 14,
     @SerializedName("ai_summary_note") val aiSummaryNote: String?
+)
+
+data class LoanRequest(
+    @SerializedName("vehicle_price") val vehiclePrice: Double,
+    @SerializedName("down_payment") val downPayment: Double,
+    @SerializedName("term_months") val termMonths: Int,
+    @SerializedName("interest_rate") val interestRate: Double
 )
 
 data class LoanSimulation(
@@ -262,5 +462,61 @@ data class LoanSimulation(
     @SerializedName("interest_rate") val interestRate: Double,
     @SerializedName("monthly_installment") val monthlyInstallment: Double,
     @SerializedName("total_payment") val totalPayment: Double,
-    @SerializedName("total_interest") val totalInterest: Double
+    @SerializedName("total_interest") val totalInterest: Double,
+    @SerializedName("annual_cost_rate") val annualCostRate: Double? = null
+)
+
+data class AiChatRequest(
+    @SerializedName("message") val message: String
+)
+
+data class AiChatResponse(
+    @SerializedName("reply") val reply: String,
+    @SerializedName("recommended_vehicles") val recommendedVehicles: List<VehicleSummary> = emptyList()
+)
+
+data class BrandSalesStat(
+    @SerializedName("brand") val brand: String,
+    @SerializedName("count") val count: Int,
+    @SerializedName("share_percent") val sharePercent: Int
+)
+
+data class SalesAnalytics(
+    @SerializedName("monthly_sales_count") val monthlySalesCount: Int,
+    @SerializedName("monthly_turnover") val monthlyTurnover: Double,
+    @SerializedName("top_selling_brands") val topSellingBrands: List<BrandSalesStat>,
+    @SerializedName("average_days_to_sell") val averageDaysToSell: Double,
+    @SerializedName("profit_margin_average") val profitMarginAverage: Double
+)
+
+data class FuelPreferenceRatio(
+    @SerializedName("benzin") val benzin: Int,
+    @SerializedName("dizel") val dizel: Int,
+    @SerializedName("hibrit") val hibrit: Int,
+    @SerializedName("elektrik") val elektrik: Int
+)
+
+data class MarketAnalytics(
+    @SerializedName("market_trend") val marketTrend: String,
+    @SerializedName("index_change_monthly") val indexChangeMonthly: String,
+    @SerializedName("most_searched_models") val mostSearchedModels: List<String>,
+    @SerializedName("fuel_preference_ratio") val fuelPreferenceRatio: FuelPreferenceRatio
+)
+
+data class ArchiveItem(
+    @SerializedName("id") val id: String,
+    @SerializedName("plate") val plate: String,
+    @SerializedName("brand") val brand: String,
+    @SerializedName("series_model") val seriesModel: String,
+    @SerializedName("sold_price") val soldPrice: Double?,
+    @SerializedName("price") val price: Double,
+    @SerializedName("buyer_name") val buyerName: String?,
+    @SerializedName("sold_at") val soldAt: String?,
+    @SerializedName("notary_note") val notaryNote: String?
+)
+
+data class ArchiveSummary(
+    @SerializedName("archived_vehicles_count") val archivedVehiclesCount: Int,
+    @SerializedName("archived_contracts_count") val archivedContractsCount: Int,
+    @SerializedName("items") val items: List<ArchiveItem> = emptyList()
 )

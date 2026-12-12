@@ -1,5 +1,6 @@
 package com.example.carvo.data.api
 
+import android.content.Context
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -8,10 +9,6 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
-    // Android Emülatör localhost köprüsü
-    private const val BASE_URL = "http://10.0.2.2:3000/api/"
-
-    // Aktif oturum token'ı
     var authToken: String? = null
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
@@ -31,20 +28,88 @@ object RetrofitClient {
     private val okHttpClient = OkHttpClient.Builder()
         .addInterceptor(authInterceptor)
         .addInterceptor(loggingInterceptor)
-        .connectTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(25, TimeUnit.SECONDS)
         .build()
 
-    private val retrofit = Retrofit.Builder()
-        .baseUrl(BASE_URL)
-        .client(okHttpClient)
-        .addConverterFactory(GsonConverterFactory.create())
-        .build()
+    @Volatile
+    private var retrofit: Retrofit = createRetrofit(NetworkConfig.getBaseUrl())
 
-    val authApi: AuthApi = retrofit.create(AuthApi::class.java)
-    val vehicleApi: VehicleApi = retrofit.create(VehicleApi::class.java)
-    val crmApi: CrmApi = retrofit.create(CrmApi::class.java)
-    val appointmentApi: AppointmentApi = retrofit.create(AppointmentApi::class.java)
-    val contractApi: ContractApi = retrofit.create(ContractApi::class.java)
+    @Volatile
+    var authApi: AuthApi = retrofit.create(AuthApi::class.java)
+        private set
+
+    @Volatile
+    var vehicleApi: VehicleApi = retrofit.create(VehicleApi::class.java)
+        private set
+
+    @Volatile
+    var portfolioApi: PortfolioApi = retrofit.create(PortfolioApi::class.java)
+        private set
+
+    @Volatile
+    var crmApi: CrmApi = retrofit.create(CrmApi::class.java)
+        private set
+
+    @Volatile
+    var appointmentApi: AppointmentApi = retrofit.create(AppointmentApi::class.java)
+        private set
+
+    @Volatile
+    var contractApi: ContractApi = retrofit.create(ContractApi::class.java)
+        private set
+
+    @Volatile
+    var extrasApi: ExtrasApi = retrofit.create(ExtrasApi::class.java)
+        private set
+
+    @Volatile
+    var dev2Api: Dev2Api = retrofit.create(Dev2Api::class.java)
+        private set
+
+    @Volatile
+    var healthApi: HealthApi = retrofit.create(HealthApi::class.java)
+        private set
+
+    fun init(context: Context) {
+        NetworkConfig.init(context)
+        rebuild(NetworkConfig.getBaseUrl())
+    }
+
+    private fun createRetrofit(baseUrl: String): Retrofit {
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    @Synchronized
+    fun rebuild(baseUrl: String) {
+        retrofit = createRetrofit(baseUrl)
+        authApi = retrofit.create(AuthApi::class.java)
+        vehicleApi = retrofit.create(VehicleApi::class.java)
+        portfolioApi = retrofit.create(PortfolioApi::class.java)
+        crmApi = retrofit.create(CrmApi::class.java)
+        appointmentApi = retrofit.create(AppointmentApi::class.java)
+        contractApi = retrofit.create(ContractApi::class.java)
+        extrasApi = retrofit.create(ExtrasApi::class.java)
+        dev2Api = retrofit.create(Dev2Api::class.java)
+        healthApi = retrofit.create(HealthApi::class.java)
+    }
+
+    fun testUrlClient(testBaseUrl: String): HealthApi {
+        val tempRetrofit = Retrofit.Builder()
+            .baseUrl(NetworkConfig.normalizeApiUrl(testBaseUrl))
+            .client(
+                OkHttpClient.Builder()
+                    .connectTimeout(6, TimeUnit.SECONDS)
+                    .readTimeout(6, TimeUnit.SECONDS)
+                    .build()
+            )
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+        return tempRetrofit.create(HealthApi::class.java)
+    }
 }

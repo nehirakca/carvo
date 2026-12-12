@@ -1,11 +1,15 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
 import authRoutes from './routes/auth.routes';
 import vehiclesRoutes from './routes/vehicles.routes';
+import portfolioRoutes from './routes/portfolio.routes';
 import customersRoutes from './routes/customers.routes';
 import appointmentsRoutes from './routes/appointments.routes';
 import contractsRoutes from './routes/contracts.routes';
+import extrasRoutes from './routes/extras.routes';
 import {
   valuationsRouter,
   loansRouter,
@@ -20,17 +24,24 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Uploads klasörü
+const uploadsDir = path.join(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
 // Middleware
 app.use(cors({ origin: '*' }));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+app.use('/uploads', express.static(uploadsDir));
 
 // Health Check
 app.get('/', (req, res) => {
   res.json({
     name: 'Carvo REST API',
     status: 'ONLINE',
-    version: '1.0.0',
+    version: '2.0.0',
     timestamp: new Date().toISOString(),
   });
 });
@@ -39,6 +50,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'UP',
     database: 'CONNECTED',
+    version: '2.0.0',
     uptime: process.uptime(),
   });
 });
@@ -46,11 +58,13 @@ app.get('/api/health', (req, res) => {
 // Geliştirici 1 (Paket A) Rotaları
 app.use('/api/auth', authRoutes);
 app.use('/api/vehicles', vehiclesRoutes);
+app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/appointments', appointmentsRoutes);
 app.use('/api/contracts', contractsRoutes);
+app.use('/api', extrasRoutes);
 
-// Geliştirici 2 (Paket B) Modüler Router Stubs
+// Geliştirici 2 (Paket B) Modüler Routerları
 app.use('/api/valuations', valuationsRouter);
 app.use('/api/loans', loansRouter);
 app.use('/api/ai', aiAdvisorRouter);
@@ -77,7 +91,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // Sunucuyu Başlat
 const server = app.listen(PORT, () => {
   console.log(`=======================================================`);
-  console.log(`🚗 Carvo REST API Sunucusu Aktif!`);
+  console.log(`🚗 Carvo v2.0 REST API Sunucusu Aktif!`);
   console.log(`📍 Port: http://localhost:${PORT}`);
   console.log(`📱 Android Emülatör: http://10.0.2.2:${PORT}`);
   console.log(`=======================================================`);

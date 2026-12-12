@@ -1,7 +1,5 @@
 package com.example.carvo.ui.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -13,16 +11,27 @@ import com.example.carvo.ui.viewmodel.CarvoViewModel
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
+    object Auth : Screen("auth")
+
+    // Alt Gezinme Çubuğu Ana Sekmeleri
     object Home : Screen("home")
+    object Favorites : Screen("favorites")
+    object Reports : Screen("reports")
+    object Notifications : Screen("notifications")
+    object Profile : Screen("profile")
+
+    // Galeri & Operasyon Ekranları
     object Portfolio : Screen("portfolio")
     object AddListing : Screen("add_listing")
     object VehicleLookup : Screen("vehicle_lookup")
     object Customers : Screen("customers")
     object CreateAppointment : Screen("create_appointment?vehicleId={vehicleId}") {
-        fun createRoute(vehicleId: String? = null) = if (vehicleId != null) "create_appointment?vehicleId=$vehicleId" else "create_appointment"
+        fun createRoute(vehicleId: String? = null) =
+            if (vehicleId != null) "create_appointment?vehicleId=$vehicleId" else "create_appointment"
     }
+    object ManageAppointments : Screen("manage_appointments")
     object CreateContract : Screen("create_contract")
-    object Auth : Screen("auth")
+    object StaffManagement : Screen("staff_management")
     object VehicleDetail : Screen("vehicle_detail/{vehicleId}") {
         fun createRoute(vehicleId: String) = "vehicle_detail/$vehicleId"
     }
@@ -41,16 +50,43 @@ fun CarvoNavGraph(
     navController: NavHostController,
     viewModel: CarvoViewModel
 ) {
+    val navigateToTab: (String) -> Unit = { tabRoute ->
+        navController.navigate(tabRoute) {
+            popUpTo(Screen.Home.route) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = Screen.Splash.route
     ) {
-        // 0. AÇILIŞ ANİMASYONLU SPLASH EKRANI (CARVO LOGO)
+        // 0. AÇILIŞ ANİMASYONLU SPLASH EKRANI -> Oturum varsa Home, yoksa zorunlu Auth
         composable(Screen.Splash.route) {
             SplashScreen(
-                onSplashComplete = {
-                    navController.navigate(Screen.Home.route) {
+                viewModel = viewModel,
+                onSplashComplete = { isAuthenticated ->
+                    val dest = if (isAuthenticated) Screen.Home.route else Screen.Auth.route
+                    navController.navigate(dest) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // 0.1 GİRİŞ YAP & HESAP EKLE EKRANI (Zorunlu Açılış / Yetkilendirme)
+        composable(Screen.Auth.route) {
+            val canGoBack = navController.previousBackStackEntry != null
+            AuthScreen(
+                viewModel = viewModel,
+                canNavigateBack = canGoBack,
+                onNavigateBack = { navController.popBackStack() },
+                onAuthSuccess = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(0) { inclusive = true }
                     }
                 }
             )
@@ -60,11 +96,66 @@ fun CarvoNavGraph(
         composable(Screen.Home.route) {
             HomeScreen(
                 viewModel = viewModel,
+                onNavigate = { route -> navController.navigate(route) },
+                onNavigateTab = navigateToTab,
+                onLogout = {
+                    viewModel.logout()
+                    navController.navigate(Screen.Auth.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // 1.1 FAVORİLER SEKME EKRANI
+        composable(Screen.Favorites.route) {
+            FavoritesScreen(
+                viewModel = viewModel,
+                onNavigateTab = navigateToTab,
+                onNavigateToPortfolio = { navController.navigate(Screen.Portfolio.route) },
+                onNavigateToVehicleDetail = { vId ->
+                    navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                },
+                onNavigateToAppointment = { vId ->
+                    navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                }
+            )
+        }
+
+        // 1.2 RAPORLARIM SEKME EKRANI (Rol Bazlı)
+        composable(Screen.Reports.route) {
+            ReportsScreen(
+                viewModel = viewModel,
+                onNavigateTab = navigateToTab,
                 onNavigate = { route -> navController.navigate(route) }
             )
         }
 
-        // 2. ARAÇ PORTFÖYÜM
+        // 1.3 BİLDİRİMLER SEKME EKRANI
+        composable(Screen.Notifications.route) {
+            NotificationsScreen(
+                viewModel = viewModel,
+                onNavigateTab = navigateToTab,
+                onNavigate = { route -> navController.navigate(route) }
+            )
+        }
+
+        // 1.4 PROFİL & AYARLAR SEKME EKRANI
+        composable(Screen.Profile.route) {
+            ProfileScreen(
+                viewModel = viewModel,
+                onNavigateTab = navigateToTab,
+                onNavigate = { route -> navController.navigate(route) },
+                onLogout = {
+                    viewModel.logout()
+                    navController.navigate(Screen.Auth.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // 2. ARAÇ PORTFÖYÜM (5 Katmanlı Yönetim / Vitrin)
         composable(Screen.Portfolio.route) {
             PortfolioScreen(
                 viewModel = viewModel,
@@ -76,7 +167,7 @@ fun CarvoNavGraph(
             )
         }
 
-        // 2.1 ARAÇ DETAY EKRANI (Hasar, Tramer, Ekspertiz ve Özellikler)
+        // 2.1 ARAÇ DETAY EKRANI (13 Parça Ekspertiz, Konum Yol Tarifi, Danışman)
         composable(
             route = Screen.VehicleDetail.route,
             arguments = listOf(
@@ -93,20 +184,16 @@ fun CarvoNavGraph(
                 },
                 onNavigateToContract = {
                     navController.navigate(Screen.CreateContract.route)
+                },
+                onNavigateToPortfolio = {
+                    navController.navigate(Screen.Portfolio.route) {
+                        launchSingleTop = true
+                    }
                 }
             )
         }
 
-        // 2.2 GİRİŞ YAP & HESAP EKLE EKRANI
-        composable(Screen.Auth.route) {
-            AuthScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onAuthSuccess = { navController.popBackStack() }
-            )
-        }
-
-        // 3. 4 ADIMLI İLAN GİR
+        // 3. 4 ADIMLI İLAN GİR (Kamera, Galeri, GPS, 13 Parça Ekspertiz, Maliyet)
         composable(Screen.AddListing.route) {
             AddListingScreen(
                 viewModel = viewModel,
@@ -130,7 +217,7 @@ fun CarvoNavGraph(
             )
         }
 
-        // 6. RANDEVU OLUŞTUR (Opsiyonel vehicleId parametresiyle)
+        // 6. RANDEVU OLUŞTUR (Müşteri & Danışman)
         composable(
             route = Screen.CreateAppointment.route,
             arguments = listOf(
@@ -149,6 +236,14 @@ fun CarvoNavGraph(
             )
         }
 
+        // 6.1 GELEN RANDEVULAR & TAKVİM (Sadece Patron / ADMIN)
+        composable(Screen.ManageAppointments.route) {
+            ManageAppointmentsScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
         // 7. 4 ADIMLI SÖZLEŞME HAZIRLA
         composable(Screen.CreateContract.route) {
             CreateContractScreen(
@@ -157,68 +252,61 @@ fun CarvoNavGraph(
             )
         }
 
+        // 7.1 PERSONEL YÖNETİMİ (Sadece Patron / ADMIN)
+        composable(Screen.StaffManagement.route) {
+            StaffManagementScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
         // 8. GELİŞTİRİCİ 2: ARAÇ DEĞERLEME
         composable(Screen.Valuation.route) {
-            Dev2ModuleScreen(
-                title = "Yapay Zeka Destekli Araç Değerleme",
-                icon = Icons.Default.PriceCheck,
-                endpoint = "POST /api/valuations/calculate",
-                description = "Makine öğrenimi algoritmaları ve güncel pazar verileriyle anlık araç ekspertiz değerleme modülü.",
+            ValuationScreen(
+                viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
         // 9. GELİŞTİRİCİ 2: TAŞIT KREDİSİ HESAPLAMA
         composable(Screen.LoanCalculator.route) {
-            Dev2ModuleScreen(
-                title = "Taşıt Kredisi Simülasyonu",
-                icon = Icons.Default.Calculate,
-                endpoint = "POST /api/loans/simulate",
-                description = "Anlaşmalı bankaların faiz oranlarıyla aylık taksit ve ödeme planı hesaplama modülü.",
+            LoanCalculatorScreen(
+                viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
         // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA
         composable(Screen.AiAdvisor.route) {
-            Dev2ModuleScreen(
-                title = "e-Danışman Yapay Zeka",
-                icon = Icons.Default.SmartToy,
-                endpoint = "POST /api/ai/advisor-chat",
-                description = "Müşterilere araç önerisi yapan ve randevu yönlendirmesi sağlayan akıllı asistan.",
-                onNavigateBack = { navController.popBackStack() }
+            AiAdvisorScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToVehicleDetail = { vId ->
+                    navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                }
             )
         }
 
         // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ
         composable(Screen.MarketAnalysis.route) {
-            Dev2ModuleScreen(
-                title = "Piyasa ve Likidite Analizi",
-                icon = Icons.Default.TrendingUp,
-                endpoint = "GET /api/analytics/market",
-                description = "İkinci el otomotiv pazar trendleri ve marka bazlı değer değişim grafikleri.",
+            MarketAnalysisScreen(
+                viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
         // 12. GELİŞTİRİCİ 2: SATIŞ ANALİZİ
         composable(Screen.SalesAnalysis.route) {
-            Dev2ModuleScreen(
-                title = "Galeri Satış Performans Analizi",
-                icon = Icons.Default.BarChart,
-                endpoint = "GET /api/analytics/sales",
-                description = "Aylık ciro, danışman başarı grafikleri ve ortalama stok devir hızı raporu.",
+            SalesAnalysisScreen(
+                viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
         // 13. GELİŞTİRİCİ 2: ARŞİV
         composable(Screen.Archive.route) {
-            Dev2ModuleScreen(
-                title = "Satılan Araçlar & Sözleşme Arşivi",
-                icon = Icons.Default.Archive,
-                endpoint = "GET /api/archive",
-                description = "Geçmiş satışlar, noter evrakları ve kapalı müşteri kayıtları arşivi.",
+            ArchiveScreen(
+                viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }

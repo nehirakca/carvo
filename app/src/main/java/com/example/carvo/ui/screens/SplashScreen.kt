@@ -11,8 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,13 +21,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.R
 import com.example.carvo.ui.theme.*
+import com.example.carvo.ui.viewmodel.CarvoViewModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
-    onSplashComplete: () -> Unit
+    viewModel: CarvoViewModel,
+    onSplashComplete: (isAuthenticated: Boolean) -> Unit
 ) {
-    // 1. Animasyon Durumları
     var startAnimation by remember { mutableStateOf(false) }
 
     val alphaAnim = animateFloatAsState(
@@ -47,7 +47,6 @@ fun SplashScreen(
         label = "ScaleAnim"
     )
 
-    // Arka plan altın ışıltı nabız animasyonu
     val infiniteTransition = rememberInfiniteTransition(label = "PulseTransition")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 0.95f,
@@ -71,9 +70,10 @@ fun SplashScreen(
 
     LaunchedEffect(Unit) {
         startAnimation = true
-        // 2.2 saniye sonra ana ekrana geç
-        delay(2200)
-        onSplashComplete()
+        val sessionDeferred = async { viewModel.checkSavedSession() }
+        delay(1700)
+        val isAuthenticated = sessionDeferred.await()
+        onSplashComplete(isAuthenticated)
     }
 
     Box(
@@ -90,7 +90,6 @@ fun SplashScreen(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Arka plandaki altın ışıltı (Glow Efekti)
         Box(
             modifier = Modifier
                 .size(280.dp)
@@ -116,7 +115,6 @@ fun SplashScreen(
                 .scale(scaleAnim.value)
                 .alpha(alphaAnim.value)
         ) {
-            // CARVO APP LOGOSU (Tam sığdırılmış ve kırpılmasız)
             Image(
                 painter = painterResource(id = R.drawable.carvo_app_logo),
                 contentDescription = "Carvo Logo",
@@ -128,7 +126,6 @@ fun SplashScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // SLOGAN
             Text(
                 text = "D İ J İ T A L   O T O M O T İ V   Y Ö N E T İ M İ",
                 fontSize = 12.sp,
@@ -148,7 +145,6 @@ fun SplashScreen(
 
             Spacer(modifier = Modifier.height(36.dp))
 
-            // Şık İlerleme Çizgisi
             Box(
                 modifier = Modifier
                     .width(60.dp)
@@ -166,9 +162,8 @@ fun SplashScreen(
             )
         }
 
-        // Alt Bilgi
         Text(
-            text = "v1.0 • Kurumsal Otomotiv Çözümleri",
+            text = "v2.0 • Kurumsal Otomotiv Çözümleri",
             fontSize = 10.sp,
             color = Color.White.copy(alpha = 0.4f),
             modifier = Modifier

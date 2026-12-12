@@ -1,12 +1,9 @@
 package com.example.carvo.ui.screens
 
-import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,19 +14,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.R
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
+import com.example.carvo.ui.components.CarvoBottomBar
+import com.example.carvo.ui.components.NetworkSettingsDialog
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 
@@ -45,78 +41,91 @@ data class QuickActionItem(
 @Composable
 fun HomeScreen(
     viewModel: CarvoViewModel,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    onNavigateTab: (String) -> Unit,
+    onLogout: () -> Unit = {}
 ) {
-    val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
     val vehicles by viewModel.vehicles.collectAsState()
-    val customers by viewModel.customers.collectAsState()
-    var selectedBottomTab by remember { mutableStateOf(0) }
+    val appointments by viewModel.appointments.collectAsState()
+    val notifications by viewModel.notifications.collectAsState()
+    val draftListings by viewModel.draftListings.collectAsState()
 
-    val quickActions = remember {
-        listOf(
-            QuickActionItem("Araç Portföyüm", Icons.Default.DirectionsCar, "portfolio"),
-            QuickActionItem("İlan Gir", Icons.Default.AddCircleOutline, "add_listing", badge = "4 Adım"),
-            QuickActionItem("Araç Sorgulama", Icons.Default.Search, "vehicle_lookup", badge = "SBM"),
-            QuickActionItem("Müşterilerim", Icons.Default.People, "customers"),
-            QuickActionItem("Randevu Oluştur", Icons.Default.Event, "create_appointment"),
-            QuickActionItem("Sözleşme Hazırla", Icons.Default.Description, "create_contract", badge = "4 Adım"),
-            // Geliştirici 2 Modülleri
-            QuickActionItem("Araç Değerleme", Icons.Default.PriceCheck, "valuation", isDev2 = true),
-            QuickActionItem("Taşıt Kredisi", Icons.Default.Calculate, "loan_calculator", isDev2 = true),
-            QuickActionItem("Piyasa Analizi", Icons.Default.TrendingUp, "market_analysis", isDev2 = true),
-            QuickActionItem("Satış Analizi", Icons.Default.BarChart, "sales_analysis", isDev2 = true),
-            QuickActionItem("Arşiv", Icons.Default.Archive, "archive", isDev2 = true),
-            QuickActionItem("e-Danışman AI", Icons.Default.SmartToy, "ai_advisor", badge = "Yapay Zeka", isDev2 = true)
+    var showNetworkDialog by remember { mutableStateOf(false) }
+
+    val role = currentUser?.role ?: "CUSTOMER"
+    val unreadCount = notifications.count { !it.isRead }
+    val pendingVehicleCount = vehicles.count { it.status == "PENDING_APPROVAL" }
+    val pendingApptCount = appointments.count { it.status == "PENDING" }
+
+    if (showNetworkDialog) {
+        NetworkSettingsDialog(
+            viewModel = viewModel,
+            onDismiss = { showNetworkDialog = false }
         )
+    }
+
+    val quickActions = remember(role, pendingVehicleCount, pendingApptCount) {
+        when (role) {
+            "ADMIN" -> listOf(
+                QuickActionItem(
+                    title = "Araç Portföyüm",
+                    icon = Icons.Default.DirectionsCar,
+                    route = "portfolio",
+                    badge = if (pendingVehicleCount > 0) "$pendingVehicleCount Onay" else "KPI"
+                ),
+                QuickActionItem("İlan Gir", Icons.Default.AddCircleOutline, "add_listing", badge = "Yayında"),
+                QuickActionItem(
+                    title = "Gelen Randevular",
+                    icon = Icons.Default.EventAvailable,
+                    route = "manage_appointments",
+                    badge = if (pendingApptCount > 0) "$pendingApptCount Yeni" else null
+                ),
+                QuickActionItem("Müşterilerim", Icons.Default.People, "customers"),
+                QuickActionItem("Sözleşme Hazırla", Icons.Default.Description, "create_contract", badge = "4 Adım"),
+                QuickActionItem("Satış Analizi", Icons.Default.BarChart, "sales_analysis", isDev2 = true),
+                QuickActionItem("Piyasa Analizi", Icons.Default.TrendingUp, "market_analysis", isDev2 = true),
+                QuickActionItem("Arşiv", Icons.Default.Archive, "archive", isDev2 = true),
+                QuickActionItem("Personel Yönetimi", Icons.Default.ManageAccounts, "staff_management"),
+                QuickActionItem("Araç Sorgulama", Icons.Default.Search, "vehicle_lookup", badge = "SBM"),
+                QuickActionItem("Araç Değerleme", Icons.Default.PriceCheck, "valuation", isDev2 = true),
+                QuickActionItem("e-Danışman AI", Icons.Default.SmartToy, "ai_advisor", badge = "Yapay Zeka", isDev2 = true)
+            )
+            "CONSULTANT" -> listOf(
+                QuickActionItem("Aktif Araç Listesi", Icons.Default.DirectionsCar, "portfolio"),
+                QuickActionItem("İlan Gir", Icons.Default.AddCircleOutline, "add_listing", badge = "Onaya"),
+                QuickActionItem("Randevu Oluştur", Icons.Default.Event, "create_appointment"),
+                QuickActionItem("Müşterilerim", Icons.Default.People, "customers"),
+                QuickActionItem("Araç Sorgulama", Icons.Default.Search, "vehicle_lookup", badge = "SBM"),
+                QuickActionItem("Sözleşme Hazırla", Icons.Default.Description, "create_contract"),
+                QuickActionItem("Taşıt Kredisi", Icons.Default.Calculate, "loan_calculator", isDev2 = true),
+                QuickActionItem("Araç Değerleme", Icons.Default.PriceCheck, "valuation", isDev2 = true),
+                QuickActionItem("e-Danışman AI", Icons.Default.SmartToy, "ai_advisor", badge = "Yapay Zeka", isDev2 = true)
+            )
+            else -> listOf(
+                QuickActionItem("Carvo Showroom", Icons.Default.Storefront, "portfolio", badge = "Vitrin"),
+                QuickActionItem("Favorilerim", Icons.Default.Favorite, "favorites"),
+                QuickActionItem("Randevu Al", Icons.Default.EventAvailable, "create_appointment", badge = "Test Sürüşü"),
+                QuickActionItem("Araç Değerleme", Icons.Default.PriceCheck, "valuation", isDev2 = true),
+                QuickActionItem("Taşıt Kredisi", Icons.Default.Calculate, "loan_calculator", isDev2 = true),
+                QuickActionItem("e-Danışman AI", Icons.Default.SmartToy, "ai_advisor", badge = "Sohbet", isDev2 = true)
+            )
+        }
+    }
+
+    val roleDisplayText = when (role) {
+        "ADMIN" -> "Patron • Genel Müdür"
+        "CONSULTANT" -> "Çalışan • Satış Danışmanı"
+        else -> "Müşteri • Showroom Ziyaretçisi"
     }
 
     Scaffold(
         bottomBar = {
-            NavigationBar(
-                containerColor = CarvoNavyPrimary,
-                contentColor = CarvoCardSurface,
-                tonalElevation = 8.dp
-            ) {
-                val navItems = listOf(
-                    Triple("Ana Sayfa", Icons.Default.Home, 0),
-                    Triple("Favoriler", Icons.Default.Favorite, 1),
-                    Triple("Raporlarım", Icons.Default.Assessment, 2),
-                    Triple("Bildirimler", Icons.Default.Notifications, 3),
-                    Triple("Profil", Icons.Default.Person, 4)
-                )
-                navItems.forEach { (label, icon, index) ->
-                    NavigationBarItem(
-                        selected = selectedBottomTab == index,
-                        onClick = {
-                            selectedBottomTab = index
-                            if (index == 4) {
-                                onNavigate("auth")
-                            } else if (index != 0) {
-                                Toast.makeText(context, "$label sekmesi seçildi", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = if (selectedBottomTab == index) CarvoGoldAccent else Color.White.copy(alpha = 0.6f)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = label,
-                                color = if (selectedBottomTab == index) CarvoGoldAccent else Color.White.copy(alpha = 0.6f),
-                                fontSize = 11.sp,
-                                fontWeight = if (selectedBottomTab == index) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = CarvoNavyDark
-                        )
-                    )
-                }
-            }
+            CarvoBottomBar(
+                currentRoute = "home",
+                unreadNotificationCount = unreadCount,
+                onNavigateTab = onNavigateTab
+            )
         }
     ) { innerPadding ->
         Column(
@@ -126,7 +135,7 @@ fun HomeScreen(
                 .background(CarvoBackground)
                 .verticalScroll(rememberScrollState())
         ) {
-            // 1. ÜST HEADER: Showroom Görselli Lacivert Header
+            // 1. ÜST LACİVERT HEADER (Temiz ve Sade - Üçlü özet şeridi kaldırıldı)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,210 +144,261 @@ fun HomeScreen(
                             colors = listOf(CarvoNavyDark, CarvoNavyPrimary)
                         )
                     )
-                    .padding(20.dp)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Image(
-                                painter = painterResource(id = R.drawable.carvo_app_logo),
-                                contentDescription = "Carvo Logo",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .height(46.dp)
-                                    .aspectRatio(1024f / 571f)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = currentUser?.fullName ?: "Nazife Boharalı",
-                                color = CarvoCardSurface,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.carvo_app_logo),
+                            contentDescription = "Carvo Logo",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .height(42.dp)
+                                .aspectRatio(1024f / 571f)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = currentUser?.fullName ?: "Carvo Kullanıcısı",
+                            color = CarvoCardSurface,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CarvoGoldAccent.copy(alpha = 0.2f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.6f))
                         ) {
-                            // Giriş / Hesap Ekle Butonu
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = CarvoNavyLight,
-                                modifier = Modifier.clickable { onNavigate("auth") }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Login,
-                                        contentDescription = "Giriş Yap / Hesap Ekle",
-                                        tint = CarvoGoldAccent,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Giriş / Hesap",
-                                        color = CarvoCardSurface,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            // Rol Değiştirici Buton (ADMIN / CONSULTANT)
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (currentUser?.role == "ADMIN") CarvoGoldAccent else CarvoNavyLight,
-                                modifier = Modifier.clickable {
-                                    val nextRole = if (currentUser?.role == "ADMIN") "CONSULTANT" else "ADMIN"
-                                    viewModel.switchUserRole(nextRole)
-                                    Toast.makeText(context, "Rol değiştirildi: $nextRole", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AdminPanelSettings,
-                                        contentDescription = "Rol",
-                                        tint = if (currentUser?.role == "ADMIN") CarvoNavyDark else CarvoCardSurface,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = currentUser?.role ?: "ADMIN",
-                                        color = if (currentUser?.role == "ADMIN") CarvoNavyDark else CarvoCardSurface,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            Text(
+                                text = roleDisplayText,
+                                color = CarvoGoldLight,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // İstatistik Şeridi
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatCard(
-                            title = "Aktif Portföy",
-                            value = "${vehicles.size} Araç",
-                            icon = Icons.Default.DirectionsCar,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatCard(
-                            title = "Kayıtlı Müşteri",
-                            value = "${customers.size} Kişi",
-                            icon = Icons.Default.People,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatCard(
-                            title = "Sistem Durumu",
-                            value = "Online",
-                            icon = Icons.Default.CheckCircle,
-                            isOnline = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        IconButton(
+                            onClick = { showNetworkDialog = true },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(CarvoNavyLight.copy(alpha = 0.5f), CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Dns,
+                                contentDescription = "Ağ Ayarları",
+                                tint = CarvoGoldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = CarvoNavyLight.copy(alpha = 0.65f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.5f)),
+                            modifier = Modifier.clickable { onLogout() }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Logout,
+                                    contentDescription = "Çıkış Yap",
+                                    tint = CarvoGoldAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Çıkış Yap",
+                                    color = CarvoCardSurface,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 2. HIZLI ARAÇ SORGULAMA KARTI
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clickable { onNavigate("vehicle_lookup") },
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            // Taslak uyarısı (varsa)
+            if (role != "CUSTOMER" && draftListings.isNotEmpty()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { onNavigateTab("profile") },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .background(CarvoGoldAccent.copy(alpha = 0.15f), CircleShape),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = CarvoGoldAccent,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.CloudOff, contentDescription = null, tint = CarvoWarningOrange)
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Plaka & Şasi No ile Araç Sorgula",
-                            fontWeight = FontWeight.Bold,
+                            text = "${draftListings.size} adet gönderilmeyi bekleyen taslak ilanınız var. Tekrar denemek için dokunun.",
+                            fontSize = 12.sp,
                             color = CarvoNavyPrimary,
-                            fontSize = 15.sp
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = "Tramer hasar kaydı, muayene, sigorta ve rehin sorgusu",
-                            color = CarvoTextSecondary,
-                            fontSize = 12.sp
-                        )
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = CarvoWarningOrange)
                     }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = CarvoGoldAccent
-                    )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 3. PLATFORMLAR ENTEGRASYON KARTI (sahibinden, arabam.com, Otomotiv)
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "İlan Entegrasyon Platformları",
-                        fontWeight = FontWeight.Bold,
-                        color = CarvoNavyPrimary,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+            // 2. ROL BAZLI ÜST BANNER KARTI
+            if (role == "CUSTOMER") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable { onNavigate("portfolio") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PlatformBadge("sahibinden.com", Color(0xFFFFD200), Color(0xFF1B263B))
-                        PlatformBadge("arabam.com", Color(0xFFE50914), Color.White)
-                        PlatformBadge("Carvo Showroom", CarvoNavyPrimary, CarvoGoldAccent)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(CarvoGoldAccent.copy(alpha = 0.16f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = null,
+                                tint = CarvoGoldAccent,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Carvo Showroom’u Keşfet",
+                                fontWeight = FontWeight.Bold,
+                                color = CarvoNavyPrimary,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "13 nokta ekspertiz garantili onaylı araçları inceleyin, yol tarifi ve test sürüşü randevusu alın.",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = CarvoGoldAccent
+                        )
+                    }
+                }
+            } else {
+                // HIZLI ARAÇ SORGULAMA KARTI (Patron & Çalışan)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable { onNavigate("vehicle_lookup") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .background(CarvoGoldAccent.copy(alpha = 0.15f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = CarvoGoldAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Plaka & Şasi No ile Araç Sorgula",
+                                fontWeight = FontWeight.Bold,
+                                color = CarvoNavyPrimary,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "Tramer hasar kaydı, muayene, sigorta ve rehin sorgusu",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = CarvoGoldAccent
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // İLAN ENTEGRASYON PLATFORMLARI KARTI
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "İlan Entegrasyon Platformları",
+                            fontWeight = FontWeight.Bold,
+                            color = CarvoNavyPrimary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            PlatformBadge("sahibinden.com", Color(0xFFFFD200), Color(0xFF1B263B))
+                            PlatformBadge("arabam.com", Color(0xFFE50914), Color.White)
+                            PlatformBadge("Carvo Showroom", CarvoNavyPrimary, CarvoGoldAccent)
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 4. HIZLI İŞLEM BUTONLARI (3 SÜTUNLU GRİD)
+            // 3. ROL BAZLI HIZLI İŞLEM MODÜLLERİ (3 Sütunlu Esnek Grid)
             Text(
-                text = "Hızlı İşlemler & Modüller",
+                text = when (role) {
+                    "ADMIN" -> "Yönetim & Galeri Modülleri"
+                    "CONSULTANT" -> "Danışman İşlem Modülleri"
+                    else -> "Müşteri Hizmetleri & Araçlar"
+                },
                 modifier = Modifier.padding(horizontal = 20.dp),
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
@@ -346,69 +406,40 @@ fun HomeScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 12 Modül Grid'i
-            Box(
+            val chunkedActions = quickActions.chunked(3)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(480.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(quickActions) { action ->
-                        QuickActionCard(
-                            item = action,
-                            onClick = { onNavigate(action.route) }
-                        )
+                chunkedActions.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { action ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                QuickActionCard(
+                                    item = action,
+                                    onClick = {
+                                        if (action.route == "favorites") {
+                                            onNavigateTab("favorites")
+                                        } else {
+                                            onNavigate(action.route)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        repeat(3 - rowItems.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-}
-
-@Composable
-fun StatCard(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    isOnline: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = CarvoNavyLight.copy(alpha = 0.45f)
-    ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isOnline) CarvoSuccessGreen else CarvoGoldAccent,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = value,
-                color = CarvoCardSurface,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
-            Text(
-                text = title,
-                color = CarvoCardSurface.copy(alpha = 0.7f),
-                fontSize = 10.sp,
-                textAlign = TextAlign.Center
-            )
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -448,7 +479,7 @@ fun QuickActionCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(105.dp)
+            .height(106.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
@@ -490,7 +521,6 @@ fun QuickActionCard(
                 )
             }
 
-            // Rozet (Varsa)
             if (item.badge != null) {
                 Surface(
                     shape = RoundedCornerShape(bottomStart = 8.dp, topEnd = 14.dp),

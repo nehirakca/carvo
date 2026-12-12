@@ -3,6 +3,11 @@ package com.example.carvo.data.api
 import com.example.carvo.data.model.*
 import retrofit2.http.*
 
+interface HealthApi {
+    @GET("health")
+    suspend fun checkHealth(): HealthResponse
+}
+
 interface AuthApi {
     @POST("auth/login")
     suspend fun login(
@@ -16,6 +21,14 @@ interface AuthApi {
 
     @GET("auth/consultants")
     suspend fun getConsultants(): ApiResponse<List<User>>
+
+    @GET("auth/users")
+    suspend fun getAllUsers(): ApiResponse<List<User>>
+
+    @POST("auth/staff")
+    suspend fun createStaff(
+        @Body request: RegisterRequest
+    ): ApiResponse<User>
 
     @GET("auth/me")
     suspend fun getMe(
@@ -33,6 +46,9 @@ interface VehicleApi {
         @Query("maxPrice") maxPrice: Double? = null
     ): ApiResponse<List<Vehicle>>
 
+    @GET("vehicles/kpi")
+    suspend fun getPortfolioKpi(): ApiResponse<PortfolioKpi>
+
     @GET("vehicles/{id}")
     suspend fun getVehicleById(
         @Path("id") id: String
@@ -42,6 +58,35 @@ interface VehicleApi {
     suspend fun createVehicle(
         @Header("Authorization") token: String? = null,
         @Body request: CreateVehicleRequest
+    ): ApiResponse<Vehicle>
+
+    @POST("vehicles/upload-photo")
+    suspend fun uploadPhoto(
+        @Body request: UploadPhotoRequest
+    ): ApiResponse<UploadPhotoResponse>
+
+    @POST("vehicles/{id}/expenses")
+    suspend fun addExpense(
+        @Path("id") id: String,
+        @Body request: CreateExpenseRequest
+    ): ApiResponse<Vehicle>
+
+    @PATCH("vehicles/{id}/price")
+    suspend fun updatePrice(
+        @Path("id") id: String,
+        @Body request: UpdatePriceRequest
+    ): ApiResponse<Vehicle>
+
+    @PATCH("vehicles/{id}/status")
+    suspend fun updateStatus(
+        @Path("id") id: String,
+        @Body request: UpdateVehicleStatusRequest
+    ): ApiResponse<Vehicle>
+
+    @POST("vehicles/{id}/sell")
+    suspend fun sellVehicle(
+        @Path("id") id: String,
+        @Body request: CloseSaleRequest
     ): ApiResponse<Vehicle>
 
     @PATCH("vehicles/{id}/approve")
@@ -78,6 +123,26 @@ interface CrmApi {
     ): ApiResponse<Customer>
 }
 
+interface PortfolioApi {
+    @GET("portfolio")
+    suspend fun getPortfolio(
+        @Query("q") q: String? = null,
+        @Query("status") status: String? = null
+    ): ApiResponse<PortfolioResponse>
+
+    @POST("portfolio/{id}/expenses")
+    suspend fun addExpense(
+        @Path("id") id: String,
+        @Body request: CreateExpenseRequest
+    ): ApiResponse<Vehicle>
+
+    @POST("portfolio/{id}/close-sale")
+    suspend fun closeSale(
+        @Path("id") id: String,
+        @Body request: CloseSaleRequest
+    ): ApiResponse<Vehicle>
+}
+
 interface AppointmentApi {
     @GET("appointments")
     suspend fun getAppointments(
@@ -86,10 +151,25 @@ interface AppointmentApi {
         @Query("status") status: String? = null
     ): ApiResponse<List<Appointment>>
 
+    @GET("appointments/admin")
+    suspend fun getAdminAppointments(): ApiResponse<List<Appointment>>
+
     @POST("appointments")
     suspend fun createAppointment(
         @Header("Authorization") token: String? = null,
         @Body request: CreateAppointmentRequest
+    ): ApiResponse<Appointment>
+
+    @PATCH("appointments/{id}")
+    suspend fun updateAppointment(
+        @Path("id") id: String,
+        @Body request: UpdateAppointmentRequest
+    ): ApiResponse<Appointment>
+
+    @PATCH("appointments/admin/{id}")
+    suspend fun updateAdminAppointment(
+        @Path("id") id: String,
+        @Body request: UpdateAppointmentRequest
     ): ApiResponse<Appointment>
 }
 
@@ -108,4 +188,54 @@ interface ContractApi {
     suspend fun createContract(
         @Body request: CreateContractRequest
     ): ApiResponse<Contract>
+}
+
+interface ExtrasApi {
+    @GET("favorites")
+    suspend fun getFavorites(): ApiResponse<List<String>>
+
+    @POST("favorites/toggle")
+    suspend fun toggleFavorite(
+        @Body request: FavoriteToggleRequest
+    ): ApiResponse<FavoriteToggleResponse>
+
+    @GET("notifications")
+    suspend fun getNotifications(): ApiResponse<List<AppNotification>>
+
+    @PATCH("notifications/{id}/read")
+    suspend fun markNotificationRead(
+        @Path("id") id: String
+    ): ApiResponse<AppNotification>
+
+    @PATCH("notifications/read-all")
+    suspend fun markAllNotificationsRead(): ApiResponse<Map<String, Boolean>>
+
+    @GET("reports/summary")
+    suspend fun getReportsSummary(): ApiResponse<ReportSummary>
+}
+
+interface Dev2Api {
+    @POST("valuations/calculate")
+    suspend fun calculateValuation(
+        @Body request: ValuationRequest
+    ): ApiResponse<ValuationResult>
+
+    @POST("loans/simulate")
+    suspend fun simulateLoan(
+        @Body request: LoanRequest
+    ): ApiResponse<LoanSimulation>
+
+    @POST("ai/advisor-chat")
+    suspend fun advisorChat(
+        @Body request: AiChatRequest
+    ): ApiResponse<AiChatResponse>
+
+    @GET("analytics/sales")
+    suspend fun getSalesAnalytics(): ApiResponse<SalesAnalytics>
+
+    @GET("analytics/market")
+    suspend fun getMarketAnalytics(): ApiResponse<MarketAnalytics>
+
+    @GET("archive")
+    suspend fun getArchive(): ApiResponse<ArchiveSummary>
 }
