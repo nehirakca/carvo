@@ -14,12 +14,18 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.model.ConsultantVehicle
 import com.example.carvo.data.model.Contract
 import com.example.carvo.data.model.Customer
@@ -29,13 +35,14 @@ import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
- * Satış Danışmanı (CONSULTANT) İzole Arşiv Ekranı (3 Sekme: Araçlar, Sözleşmeler, Müşteriler)
- * Toplu Excel (.xlsx) & Tekil PDF Belgesi dışa aktarma destekli
+ * Satış Danışmanı (CONSULTANT) İzole Arşiv Ekranı — Görsel Mockup Uyumlu
+ * 3 Sekme (Araçlar, Sözleşmeler, Müşteriler) + Excel (.xlsx) & Tekil PDF dışa aktarma
  * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsultantArchiveScreen(
     viewModel: CarvoViewModel,
@@ -55,9 +62,9 @@ fun ConsultantArchiveScreen(
     var downloadingPdfKey by remember { mutableStateOf<String?>(null) }
 
     val tabs = listOf(
-        "vehicles" to "Araçlar (${archive.counts.vehicles})",
-        "contracts" to "Sözleşmeler (${archive.counts.contracts})",
-        "customers" to "Müşteriler (${archive.counts.customers})"
+        "vehicles" to "Araçlar",
+        "contracts" to "Sözleşmeler",
+        "customers" to "Müşteriler"
     )
 
     LaunchedEffect(selectedTabIndex, searchQuery) {
@@ -104,8 +111,6 @@ fun ConsultantArchiveScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
                 ) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Excel ile Aç", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
                 }
             },
@@ -118,8 +123,6 @@ fun ConsultantArchiveScreen(
                     },
                     border = BorderStroke(1.dp, CarvoGoldAccent)
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
                     Text("Paylaş", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
                 }
             }
@@ -149,28 +152,11 @@ fun ConsultantArchiveScreen(
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Arşivim",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Kendi Kapattığınız Kayıtlar",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = CarvoCardSurface)
-                    }
-                },
-                actions = {
+            ConsultantCurvedHeader(
+                title = "Arşiv",
+                titleColor = Color.White,
+                onNavigateBack = onNavigateBack,
+                trailingContent = {
                     Button(
                         onClick = {
                             if (!isExportingExcel) {
@@ -197,32 +183,21 @@ fun ConsultantArchiveScreen(
                             contentColor = CarvoNavyDark
                         ),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.padding(end = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp)
                     ) {
                         if (isExportingExcel) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(13.dp),
                                 strokeWidth = 2.dp,
                                 color = CarvoNavyDark
                             )
                         } else {
-                            Icon(
-                                imageVector = Icons.Default.TableChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(14.dp))
                         }
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Excel'e Aktar",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Excel", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
+                }
             )
         }
     ) { innerPadding ->
@@ -232,42 +207,52 @@ fun ConsultantArchiveScreen(
                 .padding(innerPadding)
                 .background(CarvoBackground)
         ) {
-            // 3 Sekme
+            // Mockup Uyumlu Beyaz 3 Sekmeli Bar + Altın Çizgi
             TabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = CarvoNavyPrimary,
-                contentColor = CarvoGoldAccent,
+                containerColor = CarvoCardSurface,
+                contentColor = CarvoNavyPrimary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
+                        height = 2.5.dp,
                         color = CarvoGoldAccent
                     )
-                }
+                },
+                divider = { HorizontalDivider(color = CarvoDivider) }
             ) {
                 tabs.forEachIndexed { index, (_, label) ->
+                    val selected = selectedTabIndex == index
                     Tab(
-                        selected = selectedTabIndex == index,
+                        selected = selected,
                         onClick = { selectedTabIndex = index },
                         text = {
                             Text(
                                 text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTabIndex == index) CarvoGoldAccent else Color.White.copy(alpha = 0.72f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) CarvoNavyPrimary else CarvoTextSecondary,
+                                maxLines = 1
                             )
                         }
                     )
                 }
             }
 
-            // Arama Çubuğu
+            // Arama Kutusu (Mockup'taki yumuşak gri kutu)
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Plaka, sözleşme no veya müşteri ara...", fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CarvoNavyPrimary) },
+                placeholder = {
+                    Text(
+                        text = "Arşivde ara (marka, plaka, isim)...",
+                        fontSize = 13.sp,
+                        color = CarvoTextSecondary
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = CarvoTextSecondary)
+                },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
@@ -276,17 +261,33 @@ fun ConsultantArchiveScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = CarvoCardSurface,
-                    unfocusedContainerColor = CarvoCardSurface,
+                    focusedContainerColor = Color(0xFFEAECEF),
+                    unfocusedContainerColor = Color(0xFFEAECEF),
                     focusedBorderColor = CarvoGoldAccent,
-                    unfocusedBorderColor = CarvoBorder
+                    unfocusedBorderColor = Color.Transparent
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             )
+
+            // Bölüm Başlığı (Arşivlenmiş Araçlar (N))
+            val sectionHeaderTitle = when (selectedTabIndex) {
+                0 -> "Arşivlenmiş Araçlar (${archive.counts.vehicles})"
+                1 -> "Arşivlenmiş Sözleşmeler (${archive.counts.contracts})"
+                else -> "Arşivlenmiş Müşteriler (${archive.counts.customers})"
+            }
+            Text(
+                text = sectionHeaderTitle,
+                color = CarvoNavyPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             if (isLoading && archive.vehicles.isEmpty() && archive.contracts.isEmpty() && archive.customers.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -320,120 +321,218 @@ private fun ArchiveVehiclesTab(
     onDownloadPdf: (ConsultantVehicle) -> Unit,
     onSharePdf: (ConsultantVehicle) -> Unit
 ) {
+    val kmFormatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR")) }
     if (vehicles.isEmpty()) {
         ArchiveEmptyState("Arşivlenmiş veya satılmış aracınız bulunmuyor.")
         return
     }
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(vehicles, key = { it.id }) { vehicle ->
             val isSold = vehicle.status.equals("SOLD", ignoreCase = true)
             val isPdfBusy = downloadingPdfKey == "vehicle:${vehicle.id}"
+            val imageUrl = NetworkConfig.resolveMediaUrl(vehicle.coverImageUrl)
 
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
-                border = BorderStroke(1.dp, CarvoBorder),
+                border = BorderStroke(1.dp, CarvoBorder.copy(alpha = 0.7f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = "${vehicle.year} ${vehicle.brand} ${vehicle.seriesModel}",
-                            color = CarvoNavyPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSold) Color(0xFFE8F5E9) else CarvoBackground
+                        // Sol: Küçük Araç Görseli + "SATILDI" / "Kaldırıldı" Damgası
+                        Box(
+                            modifier = Modifier
+                                .width(100.dp)
+                                .height(80.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFDDE2E8)),
+                            contentAlignment = Alignment.Center
                         ) {
+                            if (!imageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = imageUrl,
+                                    contentDescription = "${vehicle.brand} ${vehicle.seriesModel}",
+                                    contentScale = ContentScale.Crop,
+                                    alpha = 0.55f,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.DirectionsCar,
+                                    contentDescription = null,
+                                    tint = CarvoTextSecondary.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+
+                            if (isSold) {
+                                Surface(
+                                    color = Color(0xFF7F1D1D),
+                                    shape = RoundedCornerShape(4.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
+                                    modifier = Modifier.rotate(-8f)
+                                ) {
+                                    Text(
+                                        text = "SATILDI",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 1.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    color = Color(0xFF334155).copy(alpha = 0.92f),
+                                    shape = RoundedCornerShape(5.dp)
+                                ) {
+                                    Text(
+                                        text = "Kaldırıldı",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        // Sağ: Başlık, Durum Rozeti, Fiyat, KM/Vites/Yakıt, Plaka
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = "${vehicle.year} ${vehicle.brand} ${vehicle.seriesModel}",
+                                    color = CarvoNavyPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    lineHeight = 17.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFE5E7EB)
+                                ) {
+                                    Text(
+                                        text = if (isSold) "Satıldı" else "Yayından Kaldırıldı",
+                                        color = CarvoNavyPrimary,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = if (isSold) "Satıldı" else "Arşiv",
-                                color = if (isSold) CarvoSuccessGreen else CarvoTextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                text = formatTryCurrency(vehicle.soldPrice ?: vehicle.price),
+                                color = CarvoNavyPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "${kmFormatter.format(vehicle.km)} km | ${vehicle.transmission} | ${vehicle.fuelType}",
+                                color = CarvoTextSecondary,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = vehicle.plate,
+                                color = CarvoTextPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Plaka: ${vehicle.plate}", color = CarvoTextSecondary, fontSize = 12.sp)
-                        Text(
-                            text = formatTryCurrency(vehicle.soldPrice ?: vehicle.price),
-                            color = CarvoGoldAccent,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp
-                        )
-                    }
-                    if (!vehicle.buyerName.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Alıcı: ${vehicle.buyerName}",
-                            color = CarvoTextPrimary,
-                            fontSize = 12.sp
-                        )
-                    }
-                    if (!vehicle.soldAt.isNullOrBlank()) {
-                        Text(
-                            text = "Kapanış Tarihi: ${vehicle.soldAt.take(10)}",
-                            color = CarvoTextSecondary,
-                            fontSize = 11.sp
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
                     HorizontalDivider(color = CarvoDivider)
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    // Alt Satır: Satış Tarihi & Satın Alan + PDF İndir / Paylaş
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
-                            onClick = { onSharePdf(vehicle) },
-                            enabled = downloadingPdfKey == null,
-                            border = BorderStroke(1.dp, CarvoBorder),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = "PDF Paylaş", tint = CarvoNavyPrimary, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Paylaş", color = CarvoNavyPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = { onDownloadPdf(vehicle) },
-                            enabled = downloadingPdfKey == null,
-                            colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            if (isPdfBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = CarvoGoldAccent
-                                )
-                            } else {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(15.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSold) {
+                                    "Satış Tarihi: ${vehicle.soldAt?.take(10) ?: "-"}"
+                                } else {
+                                    "Arşivlenme: ${vehicle.createdAt?.take(10) ?: "-"}"
+                                },
+                                color = CarvoTextSecondary,
+                                fontSize = 11.sp
+                            )
+                            if (!vehicle.buyerName.isNullOrBlank()) {
+                                Row {
+                                    Text("Satın Alan: ", color = CarvoTextSecondary, fontSize = 11.sp)
+                                    Text(
+                                        text = vehicle.buyerName,
+                                        color = CarvoNavyPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = TextDecoration.Underline
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text("PDF İndir", color = CarvoGoldLight, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { onSharePdf(vehicle) },
+                                enabled = downloadingPdfKey == null,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "PDF Paylaş",
+                                    tint = CarvoNavyPrimary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Button(
+                                onClick = { onDownloadPdf(vehicle) },
+                                enabled = downloadingPdfKey == null,
+                                colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                if (isPdfBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 2.dp,
+                                        color = CarvoGoldAccent
+                                    )
+                                } else {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(14.dp))
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PDF İndir", color = CarvoGoldLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -461,9 +560,10 @@ private fun ArchiveContractsTab(
             val isPdfBusy = downloadingPdfKey == "contract:${contract.id}"
 
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
-                border = BorderStroke(1.dp, CarvoBorder),
+                border = BorderStroke(1.dp, CarvoBorder.copy(alpha = 0.7f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -490,7 +590,7 @@ private fun ArchiveContractsTab(
                                     else -> contract.contractType
                                 },
                                 color = CarvoNavyDark,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
@@ -534,7 +634,7 @@ private fun ArchiveContractsTab(
                             enabled = downloadingPdfKey == null,
                             border = BorderStroke(1.dp, CarvoBorder),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = "PDF Paylaş", tint = CarvoNavyPrimary, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -546,7 +646,7 @@ private fun ArchiveContractsTab(
                             enabled = downloadingPdfKey == null,
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             if (isPdfBusy) {
                                 CircularProgressIndicator(
@@ -579,9 +679,10 @@ private fun ArchiveCustomersTab(customers: List<Customer>) {
     ) {
         items(customers, key = { it.id }) { customer ->
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
-                border = BorderStroke(1.dp, CarvoBorder),
+                border = BorderStroke(1.dp, CarvoBorder.copy(alpha = 0.7f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {

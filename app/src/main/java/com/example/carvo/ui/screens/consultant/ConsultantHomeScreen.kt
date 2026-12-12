@@ -1,7 +1,9 @@
 package com.example.carvo.ui.screens.consultant
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,7 +12,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,15 +23,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.carvo.R
+import coil.compose.AsyncImage
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -34,23 +40,13 @@ import com.example.carvo.ui.viewmodel.ConsultantViewModel
 import java.text.NumberFormat
 import java.util.Locale
 
-private data class ConsultantActionCard(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val route: String,
-    val badge: String? = null,
-    val isAccent: Boolean = false
-)
-
 private data class ConsultantBottomNavTab(
     val route: String,
-    val label: String,
-    val icon: ImageVector
+    val label: String
 )
 
 /**
- * Satış Danışmanı alt gezinme çubuğu — Tüm sekmeler:
+ * Satış Danışmanı alt gezinme çubuğu — Görsel Mockup ile Birebir Uyumlu 5 Sekme:
  * Ana Sayfa, Favoriler, Raporlarım, Bildirimler, Profil.
  */
 @Composable
@@ -60,81 +56,199 @@ internal fun ConsultantBottomBar(
     onNavigateTab: (String) -> Unit
 ) {
     val tabs = listOf(
-        ConsultantBottomNavTab(Screen.Home.route, "Ana Sayfa", Icons.Default.Home),
-        ConsultantBottomNavTab(Screen.Favorites.route, "Favoriler", Icons.Default.Favorite),
-        ConsultantBottomNavTab(Screen.Reports.route, "Raporlarım", Icons.Default.Assessment),
-        ConsultantBottomNavTab(Screen.Notifications.route, "Bildirimler", Icons.Default.Notifications),
-        ConsultantBottomNavTab(Screen.Profile.route, "Profil", Icons.Default.Person)
+        ConsultantBottomNavTab(Screen.Home.route, "Ana Sayfa"),
+        ConsultantBottomNavTab(Screen.Favorites.route, "Favoriler"),
+        ConsultantBottomNavTab(Screen.Reports.route, "Raporlarım"),
+        ConsultantBottomNavTab(Screen.Notifications.route, "Bildirimler"),
+        ConsultantBottomNavTab(Screen.Profile.route, "Profil")
     )
 
-    NavigationBar(
-        containerColor = CarvoNavyPrimary,
-        contentColor = CarvoCardSurface,
-        tonalElevation = 8.dp
+    Surface(
+        color = CarvoNavyDark,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shadowElevation = 12.dp
     ) {
-        tabs.forEach { tab ->
-            val selected = currentRoute == tab.route
-            NavigationBarItem(
-                selected = selected,
-                onClick = {
-                    if (!selected) onNavigateTab(tab.route)
-                },
-                icon = {
-                    if (tab.route == Screen.Notifications.route && unreadNotificationCount > 0) {
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = CarvoGoldAccent,
-                                    contentColor = CarvoNavyDark
-                                ) {
-                                    Text(
-                                        text = if (unreadNotificationCount > 9) "9+" else "$unreadNotificationCount",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) CarvoGoldAccent else Color.White.copy(alpha = 0.7f)
-                            )
-                        }
-                    } else {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (selected) CarvoGoldAccent else Color.White.copy(alpha = 0.7f)
-                        )
+        NavigationBar(
+            containerColor = Color.Transparent,
+            contentColor = CarvoCardSurface,
+            tonalElevation = 0.dp
+        ) {
+            tabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                val iconTint = if (selected) CarvoGoldAccent else Color(0xFFA0AEC0)
+
+                val renderIcon: @Composable () -> Unit = {
+                    when (tab.route) {
+                        Screen.Home.route -> NavHomeIcon(selected = selected, tint = iconTint)
+                        Screen.Favorites.route -> NavFavoritesStarIcon(selected = selected, tint = iconTint)
+                        Screen.Reports.route -> NavReportsChartIcon(selected = selected, tint = iconTint)
+                        Screen.Notifications.route -> NavNotificationsBellIcon(selected = selected, tint = iconTint)
+                        else -> NavProfileUserIcon(selected = selected, tint = iconTint)
                     }
-                },
-                label = {
+                }
+
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = {
+                        if (!selected) onNavigateTab(tab.route)
+                    },
+                    icon = {
+                        if (tab.route == Screen.Notifications.route && unreadNotificationCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = CarvoGoldAccent,
+                                        contentColor = CarvoNavyDark
+                                    ) {
+                                        Text(
+                                            text = if (unreadNotificationCount > 9) "9+" else "$unreadNotificationCount",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            ) {
+                                renderIcon()
+                            }
+                        } else {
+                            renderIcon()
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = tab.label,
+                            color = if (selected) CarvoGoldAccent else Color(0xFFA0AEC0),
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = Color.Transparent
+                    )
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Mockup uyumlu kavisli koyu lacivert + altın şeritli üst başlık çubuğu
+ * (Arşiv, Piyasa Analizi, Satış Analizi, e-danışman Yapay Zeka ekranları için ortak)
+ */
+@Composable
+internal fun ConsultantCurvedHeader(
+    title: String,
+    subtitle: String? = null,
+    titleColor: Color = CarvoGoldAccent,
+    onNavigateBack: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CarvoBackground)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(82.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val curveHeight = 14.dp.toPx()
+
+            val navyPath = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, h - curveHeight)
+                quadraticTo(w / 2f, h + curveHeight * 0.45f, 0f, h - curveHeight)
+                close()
+            }
+            drawPath(
+                path = navyPath,
+                brush = Brush.verticalGradient(listOf(CarvoNavyDark, CarvoNavyPrimary))
+            )
+
+            val goldLine = Path().apply {
+                moveTo(0f, h - curveHeight)
+                quadraticTo(w / 2f, h + curveHeight * 0.45f, w, h - curveHeight)
+            }
+            drawPath(
+                path = goldLine,
+                color = CarvoGoldAccent.copy(alpha = 0.7f),
+                style = Stroke(width = 1.8.dp.toPx())
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onNavigateBack != null) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Geri",
+                        tint = CarvoGoldLight
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+
+            if (leadingContent != null) {
+                leadingContent()
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = if (leadingContent == null) Alignment.CenterHorizontally else Alignment.Start
+            ) {
+                Text(
+                    text = title,
+                    color = titleColor,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
                     Text(
-                        text = tab.label,
-                        color = if (selected) CarvoGoldAccent else Color.White.copy(alpha = 0.7f),
+                        text = subtitle,
+                        color = Color.White.copy(alpha = 0.75f),
                         fontSize = 11.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        overflow = TextOverflow.Ellipsis
                     )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = CarvoNavyDark
-                )
-            )
+                }
+            }
+
+            if (trailingContent != null) {
+                trailingContent()
+            } else if (onNavigateBack != null && leadingContent == null) {
+                Spacer(modifier = Modifier.width(48.dp))
+            }
         }
     }
 }
 
 internal fun formatTryCurrency(amount: Double): String {
-    val nf = NumberFormat.getNumberInstance(Locale("tr", "TR"))
+    val nf = NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR"))
     nf.maximumFractionDigits = 0
-    return "${nf.format(amount)} ₺"
+    return "${nf.format(amount)} TL"
 }
 
 /**
- * Satış Danışmanı (CONSULTANT) Ana Ekranı — Dosya Sahibi: Nehir Akca (feat/consultant-panel)
+ * Satış Danışmanı (CONSULTANT) Ana Ekranı — Görsel Mockup Uyumlu
+ * Temiz CARVO Hero + Görseldeki Özel İkonlu 5 Satırlı Modül Izgarası
+ * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
 @Composable
 fun ConsultantHomeScreen(
@@ -144,112 +258,15 @@ fun ConsultantHomeScreen(
     onNavigateTab: (String) -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
-    val vehicles by consultantViewModel.vehicles.collectAsState()
-    val customers by consultantViewModel.customers.collectAsState()
-    val appointments by consultantViewModel.appointments.collectAsState()
     val notifications by consultantViewModel.notifications.collectAsState()
-    val performance by consultantViewModel.performance.collectAsState()
 
     LaunchedEffect(Unit) {
         consultantViewModel.refreshDashboard()
     }
 
     val unreadCount = notifications.count { !it.isRead }
-    val pendingApprovalCount = vehicles.count { it.status == "PENDING_APPROVAL" }
-    val upcomingApptsCount = appointments.count { it.status in listOf("PENDING", "CONFIRMED", "SCHEDULED") }
-
-    // 12 Hızlı İşlem Kartı (6 Operasyon + 6 Analiz & Uzmanlık)
-    val operationActions = remember(vehicles.size, pendingApprovalCount, customers.size, upcomingApptsCount) {
-        listOf(
-            ConsultantActionCard(
-                title = "Araç Portföyüm",
-                subtitle = "Bana ait araçlar",
-                icon = Icons.Default.DirectionsCar,
-                route = Screen.Portfolio.route,
-                badge = if (pendingApprovalCount > 0) "$pendingApprovalCount Onay" else "${vehicles.size} Araç"
-            ),
-            ConsultantActionCard(
-                title = "İlan Gir",
-                subtitle = "Onaya gönder",
-                icon = Icons.Default.AddCircleOutline,
-                route = Screen.AddListing.route,
-                badge = "GPS + Foto",
-                isAccent = true
-            ),
-            ConsultantActionCard(
-                title = "Müşterilerim",
-                subtitle = "KVKK İzole CRM",
-                icon = Icons.Default.People,
-                route = Screen.Customers.route,
-                badge = if (customers.isNotEmpty()) "${customers.size} Kayıt" else null
-            ),
-            ConsultantActionCard(
-                title = "Randevularım",
-                subtitle = "Kronolojik takvim",
-                icon = Icons.Default.EventAvailable,
-                route = Screen.ManageAppointments.route,
-                badge = if (upcomingApptsCount > 0) "$upcomingApptsCount Aktif" else null
-            ),
-            ConsultantActionCard(
-                title = "Randevu Oluştur",
-                subtitle = "Test & Ekspertiz",
-                icon = Icons.Default.CalendarMonth,
-                route = Screen.CreateAppointment.createRoute()
-            ),
-            ConsultantActionCard(
-                title = "Arşivim",
-                subtitle = "Satış & Sözleşme",
-                icon = Icons.Default.Archive,
-                route = Screen.Archive.route
-            )
-        )
-    }
-
-    val analysisAndExpertiseActions = remember {
-        listOf(
-            ConsultantActionCard(
-                title = "Satış Analizi",
-                subtitle = "Trend & Performans",
-                icon = Icons.Default.BarChart,
-                route = Screen.SalesAnalysis.route
-            ),
-            ConsultantActionCard(
-                title = "Piyasa Analizi",
-                subtitle = "Pazar Endeksi",
-                icon = Icons.Default.TrendingUp,
-                route = Screen.MarketAnalysis.route
-            ),
-            ConsultantActionCard(
-                title = "Sözleşme Hazırla",
-                subtitle = "Carvo Satış Belgesi",
-                icon = Icons.Default.Description,
-                route = Screen.CreateContract.route,
-                badge = "Carvo"
-            ),
-            ConsultantActionCard(
-                title = "Araç Sorgulama",
-                subtitle = "Plaka & Tramer",
-                icon = Icons.Default.Search,
-                route = Screen.VehicleLookup.route,
-                badge = "SBM"
-            ),
-            ConsultantActionCard(
-                title = "Araç Değerleme",
-                subtitle = "Piyasa Fiyatı",
-                icon = Icons.Default.PriceCheck,
-                route = Screen.Valuation.route
-            ),
-            ConsultantActionCard(
-                title = "e-Danışman AI",
-                subtitle = "Yapay Zeka Asistan",
-                icon = Icons.Default.SmartToy,
-                route = Screen.AiAdvisor.route,
-                badge = "AI",
-                isAccent = true
-            )
-        )
-    }
 
     Scaffold(
         containerColor = CarvoBackground,
@@ -264,144 +281,382 @@ fun ConsultantHomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(bottom = innerPadding.calculateBottomPadding())
                 .background(CarvoBackground)
                 .verticalScroll(rememberScrollState())
         ) {
-            // 1. ÜST LACİVERT HEADER
+            // 1. TEMİZ SHOWROOM HERO BANNER (Yalnızca CARVO başlığı + danışman rozeti)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(CarvoNavyDark, CarvoNavyPrimary)
-                        )
-                    )
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .height(206.dp)
+                    .background(CarvoBackground)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Image(
-                                painter = painterResource(id = R.drawable.carvo_app_logo),
-                                contentDescription = "Carvo Logo",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .aspectRatio(1024f / 571f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(190.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(CarvoNavyDark, Color(0xFF16243A), CarvoNavyPrimary)
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = currentUser?.fullName ?: "Carvo Satış Danışmanı",
-                                color = CarvoCardSurface,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        )
+                ) {
+                    AsyncImage(
+                        model = "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1080&q=80",
+                        contentDescription = "Carvo Showroom",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        CarvoNavyDark.copy(alpha = 0.85f),
+                                        CarvoNavyPrimary.copy(alpha = 0.48f),
+                                        CarvoNavyDark.copy(alpha = 0.84f)
+                                    )
+                                )
                             )
-                            Spacer(modifier = Modifier.height(5.dp))
-                            // Tek satırlık "Satış Danışmanı" rozeti
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = CarvoGoldAccent.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.7f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.VerifiedUser,
-                                        contentDescription = null,
-                                        tint = CarvoGoldAccent,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Satış Danışmanı",
-                                        color = CarvoGoldLight,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
+                    )
+                }
 
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = CarvoNavyLight.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.55f)),
-                            modifier = Modifier.clickable { onLogout() }
+                // Alt kavisli beyaz geçiş + ince altın çizgi
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .align(Alignment.BottomCenter)
+                ) {
+                    val w = size.width
+                    val h = size.height
+
+                    val cutout = Path().apply {
+                        moveTo(0f, 0f)
+                        quadraticTo(w / 2f, h * 0.95f, w, 0f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(path = cutout, color = CarvoBackground)
+
+                    val goldRim = Path().apply {
+                        moveTo(0f, 0f)
+                        quadraticTo(w / 2f, h * 0.95f, w, 0f)
+                    }
+                    drawPath(
+                        path = goldRim,
+                        color = CarvoGoldAccent.copy(alpha = 0.75f),
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                }
+
+                // Merkez: CARVO + Danışman Adı & Rozeti
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .statusBarsPadding(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "C A R V O",
+                        color = Color.White,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 5.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = CarvoNavyDark.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.7f))
+                    ) {
+                        Text(
+                            text = "${currentUser?.fullName ?: "Danışman"} • Satış Danışmanı",
+                            color = CarvoGoldLight,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // 2. ANA MODÜL IZGARASI (GÖRSELDEKİ İKONLAR VE 5 SATIRLI DÜZEN)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // SATIR 1: Araç Sorgulama (1 birim) + Platformlar (2 birim)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CustomIconTile(
+                        title = "Araç\nSorgulama",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(106.dp),
+                        onClick = { onNavigate(Screen.VehicleLookup.route) }
+                    ) {
+                        VehicleLookupMockupIcon()
+                    }
+
+                    // Platformlar Kartı (sahibinden • arabam.com • Carvo)
+                    Card(
+                        modifier = Modifier
+                            .weight(2f)
+                            .height(106.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                        border = BorderStroke(1.dp, CarvoBorder.copy(alpha = 0.7f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
+                            Text(
+                                text = "Platformlar",
+                                color = CarvoNavyPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                             Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Logout,
-                                    contentDescription = "Çıkış Yap",
-                                    tint = CarvoGoldAccent,
-                                    modifier = Modifier.size(15.dp)
+                                PlatformMiniBadge(
+                                    label = "sahibinden",
+                                    bgColor = Color(0xFFFFE600),
+                                    content = {
+                                        Text("S", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                    },
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.sahibinden.com"))
+                                        runCatching { context.startActivity(intent) }
+                                    }
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Çıkış Yap",
-                                    color = CarvoCardSurface,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                PlatformMiniBadge(
+                                    label = "arabam",
+                                    bgColor = Color(0xFFD9232E),
+                                    content = {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("arabam", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 7.5.sp, lineHeight = 8.sp)
+                                            Text(".com", color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.Bold, fontSize = 7.sp, lineHeight = 8.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.arabam.com"))
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                )
+                                PlatformMiniBadge(
+                                    label = "Carvo",
+                                    bgColor = CarvoNavyDark,
+                                    content = {
+                                        Icon(
+                                            imageVector = Icons.Default.DirectionsCar,
+                                            contentDescription = "Carvo",
+                                            tint = CarvoGoldAccent,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    },
+                                    onClick = { onNavigate(Screen.Portfolio.route) }
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = CarvoTextSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { onNavigate(Screen.Portfolio.route) }
                                 )
                             }
                         }
                     }
+                }
 
-                    // Kısa kişisel performans özet şeridi (Raporlarım'a yönlendirir)
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.1f),
-                        border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.35f)),
+                // SATIR 2: Araç Değerleme + İlan Gir (2 Geniş Kart)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CustomIconTile(
+                        title = "Araç Değerleme",
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onNavigateTab(Screen.Reports.route) }
+                            .weight(1f)
+                            .height(94.dp),
+                        onClick = { onNavigate(Screen.Valuation.route) }
                     ) {
-                        Row(
+                        ValuationMockupIcon()
+                    }
+                    CustomIconTile(
+                        title = "İlan Gir",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(94.dp),
+                        onClick = { onNavigate(Screen.AddListing.route) }
+                    ) {
+                        AddListingMockupIcon()
+                    }
+                }
+
+                // SATIR 3: Taşıt Kredisi Hesapla • Piyasa Analizi • Müşterilerim
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CustomIconTile(
+                        title = "Taşıt Kredisi\nHesapla",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(102.dp),
+                        onClick = { onNavigate(Screen.LoanCalculator.route) }
+                    ) {
+                        LoanCalculatorMockupIcon()
+                    }
+                    CustomIconTile(
+                        title = "Piyasa Analizi",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(102.dp),
+                        onClick = { onNavigate(Screen.MarketAnalysis.route) }
+                    ) {
+                        MarketAnalysisMockupIcon()
+                    }
+                    CustomIconTile(
+                        title = "Müşterilerim",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(102.dp),
+                        onClick = { onNavigate(Screen.Customers.route) }
+                    ) {
+                        CustomersMockupIcon()
+                    }
+                }
+
+                // SATIR 4: Randevularım • Satış Analizi • Araç Portföyüm
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CustomIconTile(
+                        title = "Randevularım",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(102.dp),
+                        onClick = { onNavigate(Screen.ManageAppointments.route) }
+                    ) {
+                        AppointmentsMockupIcon()
+                    }
+                    CustomIconTile(
+                        title = "Satış Analizi",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(102.dp),
+                        onClick = { onNavigate(Screen.SalesAnalysis.route) }
+                    ) {
+                        SalesAnalysisMockupIcon()
+                    }
+                    CustomIconTile(
+                        title = "Araç Portföyüm",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(102.dp),
+                        onClick = { onNavigate(Screen.Portfolio.route) }
+                    ) {
+                        PortfolioMockupIcon()
+                    }
+                }
+
+                // SATIR 5: Sözleşme Hazırla • Arşiv • e-danışman Yapay Zeka
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CustomIconTile(
+                        title = "Sözleşme\nHazırla",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(106.dp),
+                        onClick = { onNavigate(Screen.CreateContract.route) }
+                    ) {
+                        ContractMockupIcon()
+                    }
+                    CustomIconTile(
+                        title = "Arşiv",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(106.dp),
+                        onClick = { onNavigate(Screen.Archive.route) }
+                    ) {
+                        ArchiveMockupIcon()
+                    }
+
+                    // e-danışman Yapay Zeka — Koyu Lacivert Fütüristik Kart
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(106.dp)
+                            .clickable { onNavigate(Screen.AiAdvisor.route) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarvoNavyDark),
+                        border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.65f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color(0xFF283A56), CarvoNavyDark)
+                                    )
+                                )
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(CarvoGoldAccent, CarvoNavyLight)
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SmartToy,
+                                        contentDescription = "e-danışman Yapay Zeka",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Aylık Satış Hedefi",
-                                    color = CarvoGoldLight.copy(alpha = 0.85f),
-                                    fontSize = 11.sp
-                                )
-                                Text(
-                                    text = "%${performance?.targetAchievementPct ?: 0} • ${performance?.totalSoldCount ?: 0} Satış",
-                                    color = CarvoCardSurface,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "Tahakkuk Eden Prim",
-                                    color = CarvoGoldLight.copy(alpha = 0.85f),
-                                    fontSize = 11.sp
-                                )
-                                Text(
-                                    text = formatTryCurrency(performance?.totalCommissionEarned ?: 0.0),
-                                    color = CarvoGoldAccent,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    text = "e-danışman\nYapay Zeka",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 13.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2
                                 )
                             }
                         }
@@ -410,181 +665,79 @@ fun ConsultantHomeScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            // 2. BÖLÜM: DANIŞMAN OPERASYON MODÜLLERİ (6 KART)
-            SectionHeaderRow(
-                title = "Danışman Operasyonları",
-                subtitle = "KVKK İzole Kişisel Alan"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            ConsultantActionGrid(
-                items = operationActions,
-                onNavigate = onNavigate
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 3. BÖLÜM: ANALİZ & UZMANLIK MODÜLLERİ (6 KART)
-            SectionHeaderRow(
-                title = "Analiz & Uzmanlık",
-                subtitle = "Carvo Akıllı Araçlar"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            ConsultantActionGrid(
-                items = analysisAndExpertiseActions,
-                onNavigate = onNavigate
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun SectionHeaderRow(
+private fun CustomIconTile(
     title: String,
-    subtitle: String
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    iconContent: @Composable () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Card(
+        modifier = modifier.clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+        border = BorderStroke(1.dp, CarvoBorder.copy(alpha = 0.7f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Text(
-            text = title,
-            color = CarvoNavyPrimary,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = subtitle,
-            color = CarvoTextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun ConsultantActionGrid(
-    items: List<ConsultantActionCard>,
-    onNavigate: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        items.chunked(3).forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier.height(44.dp),
+                contentAlignment = Alignment.Center
             ) {
-                rowItems.forEach { item ->
-                    ConsultantQuickActionTile(
-                        item = item,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigate(item.route) }
-                    )
-                }
-                repeat(3 - rowItems.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                iconContent()
             }
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = title,
+                color = CarvoNavyPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 13.5.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun ConsultantQuickActionTile(
-    item: ConsultantActionCard,
-    modifier: Modifier = Modifier,
+private fun PlatformMiniBadge(
+    label: String,
+    bgColor: Color,
+    content: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
-    val containerColor = if (item.isAccent) CarvoNavyPrimary else CarvoCardSurface
-    val titleColor = if (item.isAccent) CarvoCardSurface else CarvoNavyPrimary
-    val subtitleColor = if (item.isAccent) CarvoGoldLight.copy(alpha = 0.85f) else CarvoTextSecondary
-    val iconBg = if (item.isAccent) CarvoGoldAccent.copy(alpha = 0.2f) else CarvoBackground
-    val iconTint = if (item.isAccent) CarvoGoldAccent else CarvoNavyPrimary
-
-    Card(
-        modifier = modifier
-            .height(114.dp)
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (item.isAccent) CarvoGoldAccent.copy(alpha = 0.6f) else CarvoBorder
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() }
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp)
+                .size(36.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(bgColor),
+            contentAlignment = Alignment.Center
         ) {
-            if (!item.badge.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (item.isAccent) CarvoGoldAccent else CarvoGoldLight,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                ) {
-                    Text(
-                        text = item.badge,
-                        color = CarvoNavyDark,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.title,
-                        tint = iconTint,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(7.dp))
-                Text(
-                    text = item.title,
-                    color = titleColor,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = item.subtitle,
-                    color = subtitleColor,
-                    fontSize = 9.5.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            content()
         }
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = CarvoTextPrimary,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
