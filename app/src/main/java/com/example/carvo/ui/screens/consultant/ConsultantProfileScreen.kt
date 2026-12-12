@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.carvo.ui.components.NetworkSettingsDialog
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -44,7 +43,6 @@ fun ConsultantProfileScreen(
     val notifications by consultantViewModel.notifications.collectAsState()
     val performance by consultantViewModel.performance.collectAsState()
 
-    var showNetworkDialog by remember { mutableStateOf(false) }
     var showKvkkDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
@@ -53,13 +51,6 @@ fun ConsultantProfileScreen(
     LaunchedEffect(Unit) {
         consultantViewModel.fetchNotifications()
         consultantViewModel.fetchPerformanceReport()
-    }
-
-    if (showNetworkDialog) {
-        NetworkSettingsDialog(
-            viewModel = viewModel,
-            onDismiss = { showNetworkDialog = false }
-        )
     }
 
     if (showKvkkDialog) {
@@ -267,22 +258,6 @@ fun ConsultantProfileScreen(
                             title = "KVKK & Veri İzolasyonu Onayı",
                             subtitle = "Onaylandı • 6698 Sayılı Kanun Uyumlu",
                             onClick = { showKvkkDialog = true }
-                        )
-                        HorizontalDivider(color = CarvoDivider, modifier = Modifier.padding(horizontal = 12.dp))
-                        ProfileActionRow(
-                            icon = Icons.Default.Archive,
-                            iconTint = CarvoNavyPrimary,
-                            title = "Kişisel Arşivim",
-                            subtitle = "Satılan araçlar, sözleşmeler ve müşteriler",
-                            onClick = { onNavigate(Screen.Archive.route) }
-                        )
-                        HorizontalDivider(color = CarvoDivider, modifier = Modifier.padding(horizontal = 12.dp))
-                        ProfileActionRow(
-                            icon = Icons.Default.Dns,
-                            iconTint = CarvoGoldAccent,
-                            title = "Sunucu & Ağ Ayarları",
-                            subtitle = "Backend API bağlantı yapılandırması",
-                            onClick = { showNetworkDialog = true }
                         )
                     }
                 }

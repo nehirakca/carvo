@@ -1,6 +1,8 @@
 package com.example.carvo.data.api
 
 import com.example.carvo.data.model.*
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.*
 
 interface HealthApi {
@@ -238,4 +240,15 @@ interface Dev2Api {
 
     @GET("archive")
     suspend fun getArchive(): ApiResponse<ArchiveSummary>
+
+    @Streaming
+    @GET("archive/export/excel")
+    suspend fun exportArchiveExcel(): Response<ResponseBody>
+
+    @Streaming
+    @GET("archive/export/pdf/{type}/{id}")
+    suspend fun exportArchivePdf(
+        @Path("type") type: String,
+        @Path("id") id: String
+    ): Response<ResponseBody>
 }

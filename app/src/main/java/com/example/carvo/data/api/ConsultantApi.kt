@@ -12,12 +12,15 @@ import com.example.carvo.data.model.CreateCustomerRequest
 import com.example.carvo.data.model.Customer
 import com.example.carvo.data.model.UpdateConsultantAppointmentRequest
 import com.example.carvo.data.model.UpdateConsultantCustomerRequest
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 /**
  * Satış Danışmanı (CONSULTANT) Retrofit API Arayüzü — /api/consultant endpoint'leri
@@ -88,4 +91,14 @@ interface ConsultantApi {
 
     @PATCH("consultant/notifications/read-all")
     suspend fun markAllNotificationsRead(): ApiResponse<Map<String, Boolean>>
+
+    @Streaming
+    @GET("consultant/customers/export/excel")
+    suspend fun exportCustomersExcel(): Response<ResponseBody>
+
+    @Streaming
+    @GET("consultant/vehicles/export/excel")
+    suspend fun exportVehiclesExcel(
+        @Query("scope") scope: String = "ALL"
+    ): Response<ResponseBody>
 }
