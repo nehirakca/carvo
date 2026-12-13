@@ -53,6 +53,14 @@ data class LoginResponse(
     @SerializedName("user") val user: User
 )
 
+data class UpdateProfileRequest(
+    @SerializedName("full_name") val fullName: String? = null,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("phone") val phone: String? = null,
+    @SerializedName("avatar_base64") val avatarBase64: String? = null,
+    @SerializedName("remove_avatar") val removeAvatar: Boolean? = null
+)
+
 // 3. Araç Portföy, Masraf & Satış Kapatma Modelleri
 data class VehicleExpense(
     @SerializedName("id") val id: String = "",

@@ -82,11 +82,6 @@ fun ConsultantAppointmentsScreen(
                         Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = CarvoCardSurface)
                     }
                 },
-                actions = {
-                    IconButton(onClick = { consultantViewModel.fetchAppointments() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = CarvoGoldAccent)
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         }

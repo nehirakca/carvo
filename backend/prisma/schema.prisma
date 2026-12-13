@@ -57,7 +57,17 @@ model Vehicle {
   engine_mechanic_status String?   @default("Kusursuz (%95+)")
   mechanic_notes         String?
   tramer_amount          Float     @default(0)
+  tramer_kayit_sayisi    Int       @default(0)
+  plaka_kaynagi          String?
+  rapor_no               String?
+  degisen_parca          String?
+  boyali_parca           String?
   inspection_valid_until String?
+  muayene_gecerlilik     String?
+  son_muayene_km         Int?
+  trafik_sigortasi       String?
+  kasko_durumu           String?
+  rehin_haciz            String?
   cover_image_url        String?
   images_json            String?
   media_source           String?   // CAMERA_LIVE | GALLERY_PICKER
@@ -251,4 +261,26 @@ model ValuationAiLog {
   user    User?    @relation("UserValuations", fields: [user_id], references: [id])
 
   @@map("valuations_ai_logs")
+}
+
+model DirectMessage {
+  id          String  @id
+  sender_id   String
+  receiver_id String
+  vehicle_id  String?
+  content     String
+  is_read     Int     @default(0)
+  created_at  String
+
+  @@index([sender_id, receiver_id, created_at], map: "idx_dm_sender_receiver")
+  @@map("direct_messages")
+}
+
+model VehicleTour360 {
+  vehicle_id         String  @id
+  exterior_video_url String?
+  interior_video_url String?
+  created_at         String
+
+  @@map("vehicle_tours_360")
 }

@@ -340,7 +340,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Plaka & Şasi No ile Araç Sorgula",
+                                text = "Plaka ile Araç Sorgula",
                                 fontWeight = FontWeight.Bold,
                                 color = CarvoNavyPrimary,
                                 fontSize = 15.sp

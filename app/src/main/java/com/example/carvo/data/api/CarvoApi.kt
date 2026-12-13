@@ -36,6 +36,11 @@ interface AuthApi {
     suspend fun getMe(
         @Header("Authorization") token: String
     ): ApiResponse<User>
+
+    @PATCH("auth/profile")
+    suspend fun updateProfile(
+        @Body request: UpdateProfileRequest
+    ): ApiResponse<User>
 }
 
 interface VehicleApi {

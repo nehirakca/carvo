@@ -62,12 +62,13 @@ fun ConsultantAddListingScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val currentUser by viewModel.currentUser.collectAsState()
+    val isAdmin = currentUser?.role == "ADMIN"
 
     var currentStep by remember { mutableStateOf(1) } // 1: Araç Bilgileri, 2: Fotoğraf & Konum, 3: Onay Özeti
 
     // Adım 1: Temel Araç Bilgileri
     var plate by remember { mutableStateOf("") }
-    var vin by remember { mutableStateOf("") }
     var brand by remember { mutableStateOf("") }
     var seriesModel by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("2023") }
@@ -399,7 +400,7 @@ fun ConsultantAddListingScreen(
 
         val request = ConsultantCreateVehicleRequest(
             plate = plate.trim().uppercase(),
-            vin = vin.trim().uppercase().ifBlank { null },
+            vin = null,
             brand = brand.trim(),
             seriesModel = seriesModel.trim(),
             year = parsedYear,
@@ -478,6 +479,7 @@ fun ConsultantAddListingScreen(
             // Adım Göstergesi (Zorunlu * alanlar dolmadan 2. veya 3. adıma geçiş engellenir)
             StepIndicatorBar(
                 currentStep = currentStep,
+                isAdmin = isAdmin,
                 onSelectStep = { targetStep ->
                     if (targetStep > 1 && !validateStep1(showToast = true)) {
                         currentStep = 1
@@ -513,27 +515,18 @@ fun ConsultantAddListingScreen(
                                     fontSize = 15.sp
                                 )
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = plate,
-                                        onValueChange = { plate = it.uppercase() },
-                                        label = { Text("Plaka *") },
-                                        placeholder = { Text("34 CRV 2026") },
-                                        isError = showStep1Errors && isPlateInvalid,
-                                        supportingText = if (showStep1Errors && isPlateInvalid) {
-                                            { Text("Plaka zorunludur", fontSize = 10.sp) }
-                                        } else null,
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    OutlinedTextField(
-                                        value = vin,
-                                        onValueChange = { vin = it.uppercase() },
-                                        label = { Text("Şasi No (VIN)") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                                OutlinedTextField(
+                                    value = plate,
+                                    onValueChange = { plate = it.uppercase() },
+                                    label = { Text("Plaka *") },
+                                    placeholder = { Text("34 CRV 2026") },
+                                    isError = showStep1Errors && isPlateInvalid,
+                                    supportingText = if (showStep1Errors && isPlateInvalid) {
+                                        { Text("Plaka zorunludur", fontSize = 10.sp) }
+                                    } else null,
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
@@ -1111,11 +1104,14 @@ fun ConsultantAddListingScreen(
                     }
 
                     else -> {
-                        // ADIM 3: YÖNETİCİ ONAYI ÖZETİ
+                        // ADIM 3: YAYIN / ONAY ÖZETİ
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFFFF8E1),
-                            border = BorderStroke(1.dp, CarvoPendingYellow.copy(alpha = 0.5f)),
+                            color = if (isAdmin) Color(0xFFE8F5E9) else Color(0xFFFFF8E1),
+                            border = BorderStroke(
+                                1.dp,
+                                (if (isAdmin) CarvoSuccessGreen else CarvoPendingYellow).copy(alpha = 0.5f)
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1123,21 +1119,25 @@ fun ConsultantAddListingScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.HourglassTop,
+                                    imageVector = if (isAdmin) Icons.Default.CheckCircle else Icons.Default.HourglassTop,
                                     contentDescription = null,
-                                    tint = CarvoPendingYellow,
+                                    tint = if (isAdmin) CarvoSuccessGreen else CarvoPendingYellow,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "Yönetici Onayı Bekliyor (PENDING_APPROVAL)",
+                                        text = if (isAdmin) "Doğrudan Yayına Alınır (ACTIVE)"
+                                            else "Yönetici Onayı Bekliyor (PENDING_APPROVAL)",
                                         color = CarvoNavyPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
                                     )
                                     Text(
-                                        text = "İlanınız gönderildiğinde Carvo yöneticilerine anlık onay bildirimi iletilecektir.",
+                                        text = if (isAdmin)
+                                            "İlanınız onay beklemeden doğrudan Carvo Showroom ve portföyde yayına alınacaktır."
+                                        else
+                                            "İlanınız gönderildiğinde Carvo yöneticilerine anlık onay bildirimi iletilecektir.",
                                         color = CarvoTextSecondary,
                                         fontSize = 12.sp
                                     )
@@ -1252,7 +1252,11 @@ fun ConsultantAddListingScreen(
                             } else {
                                 Icon(Icons.Default.Send, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Yönetici Onayına Gönder", color = CarvoNavyDark, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    text = if (isAdmin) "İlanı Yayınla" else "Yönetici Onayına Gönder",
+                                    color = CarvoNavyDark,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
                             }
                         }
                     }
@@ -1265,9 +1269,10 @@ fun ConsultantAddListingScreen(
 @Composable
 private fun StepIndicatorBar(
     currentStep: Int,
+    isAdmin: Boolean = false,
     onSelectStep: (Int) -> Unit
 ) {
-    val labels = listOf("1. Araç", "2. Medya & GPS", "3. Onaya Gönder")
+    val labels = listOf("1. Araç", "2. Medya & GPS", if (isAdmin) "3. Yayınla" else "3. Onaya Gönder")
     Row(
         modifier = Modifier
             .fillMaxWidth()

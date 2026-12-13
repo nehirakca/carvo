@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -46,6 +47,7 @@ private data class ConsultantChatMessage(
  * Marka adı: Carvo
  * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsultantAiAdvisorScreen(
     viewModel: CarvoViewModel,
@@ -137,49 +139,71 @@ fun ConsultantAiAdvisorScreen(
     Scaffold(
         containerColor = Color(0xFFF6F7FA),
         topBar = {
-            ConsultantCurvedHeader(
-                title = "e-danışman Yapay Zeka",
-                subtitle = "Çevrimiçi / Canlı Destek",
-                titleColor = Color.White,
-                onNavigateBack = onNavigateBack,
-                leadingContent = {
-                    Box(modifier = Modifier.size(40.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(CarvoNavyLight, CarvoGoldAccent)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SmartToy,
-                                contentDescription = "Carvo AI",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(38.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(CarvoNavyLight, CarvoGoldAccent)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SmartToy,
+                                    contentDescription = "Carvo AI",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(CarvoSuccessGreen)
+                                    .align(Alignment.BottomEnd)
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(11.dp)
-                                .clip(CircleShape)
-                                .background(CarvoSuccessGreen)
-                                .align(Alignment.BottomEnd)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "e-danışman Yapay Zeka",
+                                color = CarvoCardSurface,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Çevrimiçi / Carvo Canlı Destek",
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Geri",
+                            tint = CarvoCardSurface
                         )
                     }
                 },
-                trailingContent = {
+                actions = {
                     IconButton(onClick = { showQuickPrompts = !showQuickPrompts }) {
                         Icon(
                             imageVector = Icons.Default.MoreHoriz,
                             contentDescription = "Hızlı Sorular",
-                            tint = Color.White
+                            tint = CarvoCardSurface
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         },
         bottomBar = {

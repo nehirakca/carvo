@@ -68,7 +68,7 @@ fun CustomerContractsScreen(
         },
         bottomBar = {
             CustomerBottomBar(
-                currentRoute = Screen.CustomerContracts.route,
+                currentRoute = Screen.Home.route,
                 unreadNotificationCount = unreadNotifications,
                 unreadMessageCount = unreadMessages,
                 onNavigateTab = onNavigateTab

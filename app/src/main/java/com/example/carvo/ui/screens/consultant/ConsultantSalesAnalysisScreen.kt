@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.LiveSalesBranchOption
 import com.example.carvo.data.model.LiveSalesMonthOption
+import com.example.carvo.ui.components.CarvoBottomBar
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -56,6 +57,8 @@ fun ConsultantSalesAnalysisScreen(
     onNavigateBack: () -> Unit,
     onNavigateTab: (String) -> Unit
 ) {
+    val currentUser by viewModel.currentUser.collectAsState()
+    val isAdmin = currentUser?.role == "ADMIN"
     val liveSales by consultantViewModel.liveSalesAnalytics.collectAsState()
     val isLoading by consultantViewModel.isLoadingLiveSales.collectAsState()
     val notifications by consultantViewModel.notifications.collectAsState()
@@ -131,11 +134,19 @@ fun ConsultantSalesAnalysisScreen(
             )
         },
         bottomBar = {
-            ConsultantBottomBar(
-                currentRoute = Screen.Home.route,
-                unreadNotificationCount = unreadCount,
-                onNavigateTab = onNavigateTab
-            )
+            if (isAdmin) {
+                CarvoBottomBar(
+                    currentRoute = Screen.Home.route,
+                    unreadNotificationCount = unreadCount,
+                    onNavigateTab = onNavigateTab
+                )
+            } else {
+                ConsultantBottomBar(
+                    currentRoute = Screen.Home.route,
+                    unreadNotificationCount = unreadCount,
+                    onNavigateTab = onNavigateTab
+                )
+            }
         }
     ) { innerPadding ->
         Column(

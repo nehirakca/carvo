@@ -225,6 +225,8 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       return sendError(res, `${vin} şasi numaralı araç Carvo sisteminde zaten kayıtlı.`, 409);
     }
 
+    const isAdmin = req.user?.role === 'ADMIN';
+
     const created = await prisma.vehicle.create({
       data: {
         plate,
@@ -243,7 +245,7 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
         traction: body.traction ? String(body.traction).trim() : null,
         price,
         cost_price: body.cost_price ? parseFloat(String(body.cost_price)) || null : null,
-        status: 'PENDING_APPROVAL', // ZORUNLU: Danışman ilanı her zaman yönetici onayına gider
+        status: isAdmin ? 'ACTIVE' : 'PENDING_APPROVAL', // ADMIN doğrudan ACTIVE, CONSULTANT yönetici onayına gider
         acquisition_type: body.acquisition_type ? String(body.acquisition_type).trim() : 'OWN',
         damage_status: body.damage_status ? String(body.damage_status).trim() : 'Hatasız / Boyasız',
         expertise_json: body.expertise_json ? String(body.expertise_json) : null,
@@ -267,6 +269,7 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
         location_lat: validLat,
         location_lng: validLng,
         consultant_id: consultantId,
+        approved_by: isAdmin ? req.user!.id : null,
       },
       include: {
         consultant: { select: { id: true, full_name: true, phone: true } },
@@ -293,44 +296,46 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       );
     }
 
-    // Tüm ADMIN kullanıcılarına "Yeni İlan Onayı Bekliyor" bildirimi ekle
-    const admins = await prisma.user.findMany({
-      where: { role: 'ADMIN' },
-      select: { id: true },
-    });
-
-    const consultantName = req.user?.full_name || 'Satış Danışmanı';
-    const notifMessage = `${consultantName}, ${created.brand} ${created.series_model} (${created.plate}) aracını yönetici onayına gönderdi.`;
-
-    if (admins.length > 0) {
-      await prisma.notification.createMany({
-        data: admins.map((admin) => ({
-          user_id: admin.id,
-          target_role: 'ADMIN',
-          title: 'Yeni İlan Onayı Bekliyor',
-          message: notifMessage,
-          category: 'APPROVAL',
-          target_route: 'portfolio',
-          related_id: created.id,
-        })),
+    if (!isAdmin) {
+      // Tüm ADMIN kullanıcılarına "Yeni İlan Onayı Bekliyor" bildirimi ekle
+      const admins = await prisma.user.findMany({
+        where: { role: 'ADMIN' },
+        select: { id: true },
       });
-    } else {
-      await prisma.notification.create({
-        data: {
-          target_role: 'ADMIN',
-          title: 'Yeni İlan Onayı Bekliyor',
-          message: notifMessage,
-          category: 'APPROVAL',
-          target_route: 'portfolio',
-          related_id: created.id,
-        },
-      });
+
+      const consultantName = req.user?.full_name || 'Satış Danışmanı';
+      const notifMessage = `${consultantName}, ${created.brand} ${created.series_model} (${created.plate}) aracını yönetici onayına gönderdi.`;
+
+      if (admins.length > 0) {
+        await prisma.notification.createMany({
+          data: admins.map((admin) => ({
+            user_id: admin.id,
+            target_role: 'ADMIN',
+            title: 'Yeni İlan Onayı Bekliyor',
+            message: notifMessage,
+            category: 'APPROVAL',
+            target_route: 'portfolio',
+            related_id: created.id,
+          })),
+        });
+      } else {
+        await prisma.notification.create({
+          data: {
+            target_role: 'ADMIN',
+            title: 'Yeni İlan Onayı Bekliyor',
+            message: notifMessage,
+            category: 'APPROVAL',
+            target_route: 'portfolio',
+            related_id: created.id,
+          },
+        });
+      }
     }
 
     return sendSuccess(
       res,
       mapVehicleWithLocationAliases(created, false),
-      'İlanınız yönetici onayına gönderildi',
+      isAdmin ? 'İlan başarıyla yayına alındı' : 'İlanınız yönetici onayına gönderildi',
       201
     );
   } catch (error: any) {

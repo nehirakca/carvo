@@ -360,17 +360,23 @@ fun CarvoNavGraph(
                     navController.navigate(Screen.Portfolio.route) {
                         launchSingleTop = true
                     }
+                },
+                onNavigateToMessages = {
+                    navigateToTab(Screen.Messages.route)
                 }
             )
         }
 
-        // 3. 4 ADIMLI İLAN GİR (Rol Bazlı: ADMIN -> ACTIVE, CONSULTANT -> PENDING_APPROVAL)
+        // 3. 3 ADIMLI AKILLI İLAN GİRİŞİ + 360° VİDEO TURU (ADMIN -> ACTIVE, CONSULTANT -> PENDING_APPROVAL)
         composable(Screen.AddListing.route) {
             when (userRole) {
-                "ADMIN" -> AdminAddListingScreen(
+                "ADMIN" -> ConsultantAddListingScreen(
                     viewModel = viewModel,
-                    adminViewModel = adminViewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    consultantViewModel = consultantViewModel,
+                    onNavigateBack = {
+                        adminViewModel.loadVehicles()
+                        navController.popBackStack()
+                    }
                 )
                 "CONSULTANT" -> ConsultantAddListingScreen(
                     viewModel = viewModel,
@@ -518,10 +524,10 @@ fun CarvoNavGraph(
             )
         }
 
-        // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA (Rol Bazlı: CONSULTANT / CUSTOMER / ADMIN)
+        // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA (Rol Bazlı: ADMIN & CONSULTANT / CUSTOMER)
         composable(Screen.AiAdvisor.route) {
             when (userRole) {
-                "CONSULTANT" -> ConsultantAiAdvisorScreen(
+                "ADMIN", "CONSULTANT" -> ConsultantAiAdvisorScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() },
                     onNavigate = { route -> navController.navigate(route) },
@@ -553,10 +559,10 @@ fun CarvoNavGraph(
             }
         }
 
-        // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ (Rol Bazlı: CONSULTANT / CUSTOMER / ADMIN)
+        // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ (ADMIN & CONSULTANT -> Canlı Grafikler / CUSTOMER)
         composable(Screen.MarketAnalysis.route) {
             when (userRole) {
-                "CONSULTANT" -> ConsultantMarketAnalysisScreen(
+                "ADMIN", "CONSULTANT" -> ConsultantMarketAnalysisScreen(
                     viewModel = viewModel,
                     consultantViewModel = consultantViewModel,
                     onNavigateBack = { navController.popBackStack() },
@@ -575,9 +581,9 @@ fun CarvoNavGraph(
             }
         }
 
-        // 12. GELİŞTİRİCİ 2: SATIŞ ANALİZİ (CONSULTANT için özel tasarım)
+        // 12. GELİŞTİRİCİ 2: SATIŞ ANALİZİ (ADMIN & CONSULTANT -> Canlı Veritabanı Grafikleri)
         composable(Screen.SalesAnalysis.route) {
-            if (userRole == "CONSULTANT") {
+            if (userRole == "ADMIN" || userRole == "CONSULTANT") {
                 ConsultantSalesAnalysisScreen(
                     viewModel = viewModel,
                     consultantViewModel = consultantViewModel,

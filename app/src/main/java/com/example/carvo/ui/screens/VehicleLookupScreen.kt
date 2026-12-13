@@ -33,9 +33,7 @@ fun VehicleLookupScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf(0) } // 0: Plaka, 1: Şasi
     var plateInput by remember { mutableStateOf("34 ABC 123") }
-    var vinInput by remember { mutableStateOf("WVGZZZ5NZLM123456") }
 
     val lookupResult by viewModel.lookupResult.collectAsState()
     val isLoading by viewModel.isLookupLoading.collectAsState()
@@ -71,36 +69,6 @@ fun VehicleLookupScreen(
                 .background(CarvoBackground)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Sekmeler (Plaka / Şasi)
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = CarvoCardSurface,
-                contentColor = CarvoNavyPrimary
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Text(
-                            text = "Plaka ile Sorgula",
-                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selectedTab == 0) CarvoGoldAccent else CarvoTextSecondary
-                        )
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Text(
-                            text = "Şasi No ile Sorgula",
-                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selectedTab == 1) CarvoGoldAccent else CarvoTextSecondary
-                        )
-                    }
-                )
-            }
-
             Spacer(modifier = Modifier.height(16.dp))
 
             // Giriş Alanı & Sorgula Butonu Kartı
@@ -113,79 +81,56 @@ fun VehicleLookupScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    if (selectedTab == 0) {
-                        // TR MAVİ ŞERİTLİ PLAKA GİRİŞ ALANI
-                        Text(
-                            text = "Türkiye Plakası Giriniz",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CarvoNavyPrimary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    // TR MAVİ ŞERİTLİ PLAKA GİRİŞ ALANI
+                    Text(
+                        text = "Plaka ile Sorgula",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CarvoNavyPrimary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                        Row(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .border(2.dp, CarvoNavyDark, RoundedCornerShape(10.dp))
+                            .background(Color.White, RoundedCornerShape(10.dp)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Sol Mavi TR Şeridi
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .border(2.dp, CarvoNavyDark, RoundedCornerShape(10.dp))
-                                .background(Color.White, RoundedCornerShape(10.dp)),
-                            verticalAlignment = Alignment.CenterVertically
+                                .width(42.dp)
+                                .fillMaxHeight()
+                                .background(CarvoPlateBlue, RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            // Sol Mavi TR Şeridi
-                            Box(
-                                modifier = Modifier
-                                    .width(42.dp)
-                                    .fillMaxHeight()
-                                    .background(CarvoPlateBlue, RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("TR", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                                }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("TR", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                             }
-
-                            // Plaka Yazısı Girişi
-                            OutlinedTextField(
-                                value = plateInput,
-                                onValueChange = { plateInput = it.uppercase() },
-                                placeholder = { Text("34 ABC 123", color = Color.LightGray) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent
-                                ),
-                                textStyle = androidx.compose.ui.text.TextStyle(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 18.sp,
-                                    letterSpacing = 2.sp,
-                                    color = CarvoNavyDark
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
                         }
-                    } else {
-                        // ŞASİ NO (VIN) GİRİŞ ALANI
-                        Text(
-                            text = "17 Haneli Şasi Numarası (VIN)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CarvoNavyPrimary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Plaka Yazısı Girişi
                         OutlinedTextField(
-                            value = vinInput,
-                            onValueChange = { vinInput = it.uppercase() },
-                            placeholder = { Text("WVGZZZ5NZLM123456") },
+                            value = plateInput,
+                            onValueChange = { plateInput = it.uppercase() },
+                            placeholder = { Text("34 ABC 123", color = Color.LightGray) },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CarvoNavyPrimary,
-                                unfocusedBorderColor = CarvoBorder
-                            )
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent
+                            ),
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp,
+                                letterSpacing = 2.sp,
+                                color = CarvoNavyDark
+                            ),
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
@@ -194,18 +139,10 @@ fun VehicleLookupScreen(
                     // SORGULA ALTIN BUTONU
                     Button(
                         onClick = {
-                            if (selectedTab == 0) {
-                                if (plateInput.isBlank()) {
-                                    Toast.makeText(context, "Lütfen bir plaka giriniz", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.lookupVehicle(plate = plateInput, vin = null)
-                                }
+                            if (plateInput.isBlank()) {
+                                Toast.makeText(context, "Lütfen bir plaka giriniz", Toast.LENGTH_SHORT).show()
                             } else {
-                                if (vinInput.isBlank()) {
-                                    Toast.makeText(context, "Lütfen bir şasi numarası giriniz", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.lookupVehicle(plate = null, vin = vinInput)
-                                }
+                                viewModel.lookupVehicle(plate = plateInput, vin = null)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
@@ -318,7 +255,7 @@ fun LookupResultCard(result: VehicleLookupResult) {
                 color = CarvoNavyPrimary
             )
             Text(
-                text = "Plaka: ${result.plate} | Şasi: ${result.vin}",
+                text = "Plaka: ${result.plate}",
                 fontSize = 12.sp,
                 color = CarvoNavyLight
             )

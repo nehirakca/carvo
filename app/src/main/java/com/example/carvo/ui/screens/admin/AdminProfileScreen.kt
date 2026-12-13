@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.ui.components.CarvoBottomBar
+import com.example.carvo.ui.components.EditProfileDialog
+import com.example.carvo.ui.components.ProfileAvatarCircle
 import com.example.carvo.ui.viewmodel.AdminViewModel
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 
@@ -34,13 +36,32 @@ fun AdminProfileScreen(
     onNavigate: (String) -> Unit,
     onLogout: () -> Unit
 ) {
+    val currentUser by viewModel.currentUser.collectAsState()
     val notifState by adminViewModel.notifications.collectAsState()
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+
+    if (showEditProfileDialog) {
+        EditProfileDialog(
+            currentUser = currentUser,
+            viewModel = viewModel,
+            onDismiss = { showEditProfileDialog = false }
+        )
+    }
 
     Scaffold(
         containerColor = Color(0xFFF4F6F9),
         topBar = {
             TopAppBar(
                 title = { Text("Yönetici Profili", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                actions = {
+                    IconButton(onClick = { showEditProfileDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Profili Düzenle",
+                            tint = Color(0xFFC59B27)
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF1B263B),
                     titleContentColor = Color.White
@@ -71,18 +92,20 @@ fun AdminProfileScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFC59B27)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("KK", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color(0xFF1B263B))
-                    }
+                    ProfileAvatarCircle(
+                        avatarUrl = currentUser?.avatarUrl,
+                        fullName = currentUser?.fullName ?: "Kerem Karahan",
+                        size = 64.dp,
+                        showCameraBadge = false
+                    )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
-                        Text("Kerem Karahan", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
+                        Text(
+                            text = currentUser?.fullName ?: "Kerem Karahan",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = Color.White
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
                             color = Color(0xFFC59B27).copy(alpha = 0.2f),
@@ -97,7 +120,18 @@ fun AdminProfileScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Carvo Merkez Showroom • admin@carvo.com", fontSize = 11.5.sp, color = Color(0xFFCBD5E1))
+                        Text(
+                            text = "Carvo Merkez Showroom • ${currentUser?.email ?: "admin@carvo.com"}",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFCBD5E1)
+                        )
+                        if (!currentUser?.phone.isNullOrBlank()) {
+                            Text(
+                                text = currentUser?.phone ?: "",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFFCBD5E1)
+                            )
+                        }
                     }
                 }
             }

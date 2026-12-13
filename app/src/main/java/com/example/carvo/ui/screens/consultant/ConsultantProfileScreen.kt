@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.carvo.ui.components.EditProfileDialog
+import com.example.carvo.ui.components.ProfileAvatarCircle
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -45,6 +47,7 @@ fun ConsultantProfileScreen(
 
     var showKvkkDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
 
     val unreadCount = notifications.count { !it.isRead }
 
@@ -123,6 +126,14 @@ fun ConsultantProfileScreen(
         )
     }
 
+    if (showEditProfileDialog) {
+        EditProfileDialog(
+            currentUser = currentUser,
+            viewModel = viewModel,
+            onDismiss = { showEditProfileDialog = false }
+        )
+    }
+
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
@@ -134,6 +145,15 @@ fun ConsultantProfileScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp
                     )
+                },
+                actions = {
+                    IconButton(onClick = { showEditProfileDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Profili Düzenle",
+                            tint = CarvoGoldAccent
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
@@ -166,20 +186,12 @@ fun ConsultantProfileScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(CarvoGoldAccent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = (currentUser?.fullName ?: "C").take(1).uppercase(),
-                            color = CarvoNavyDark,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+                    ProfileAvatarCircle(
+                        avatarUrl = currentUser?.avatarUrl,
+                        fullName = currentUser?.fullName ?: "C",
+                        size = 76.dp,
+                        showCameraBadge = false
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = currentUser?.fullName ?: "Carvo Satış Danışmanı",

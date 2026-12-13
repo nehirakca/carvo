@@ -201,26 +201,17 @@ fun MessagesScreen(
         Scaffold(
             containerColor = CarvoBackground,
             topBar = {
-                if (isConsultant) {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text = "Mesajlarım",
-                                color = CarvoCardSurface,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
-                    )
-                } else {
-                    CustomerCurvedHeader(
-                        title = "Mesajlarım",
-                        subtitle = "Carvo Satış Danışmanları",
-                        titleColor = CarvoGoldAccent,
-                        onNavigateBack = onNavigateBack
-                    )
-                }
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Mesajlarım",
+                            color = CarvoCardSurface,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
+                )
             },
             floatingActionButton = {
                 FloatingActionButton(

@@ -145,14 +145,7 @@ fun AdminPortfolioScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Araç Portföyüm", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            "${filteredVehicles.size} araç • Tüm Galeri Stoğu",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFFE5C158)
-                        )
-                    }
+                    Text("Araç Portföyüm", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

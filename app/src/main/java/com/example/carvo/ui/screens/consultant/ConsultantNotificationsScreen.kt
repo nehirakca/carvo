@@ -66,7 +66,7 @@ fun ConsultantNotificationsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = CarvoGoldAccent)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = CarvoCardSurface)
                     }
                 },
                 actions = {
@@ -169,7 +169,7 @@ private fun ConsultantNotificationCard(
 ) {
     val (icon, tint, categoryLabel) = when (notification.category.uppercase()) {
         "APPROVAL" -> Triple(Icons.Default.Verified, CarvoPendingYellow, "İlan Onayı")
-        "APPOINTMENT" -> Triple(Icons.Default.EventAvailable, Color(0xFF1565C0), "Randevu")
+        "APPOINTMENT" -> Triple(Icons.Default.EventAvailable, Color(0xFF64B5F6), "Randevu")
         "SALE" -> Triple(Icons.Default.MonetizationOn, CarvoSuccessGreen, "Satış")
         else -> Triple(Icons.Default.NotificationsActive, CarvoGoldAccent, "Carvo Bilgi")
     }

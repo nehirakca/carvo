@@ -60,10 +60,7 @@ fun AdminReportsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Raporlarım", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Kendi & Galeri Özeti • Danışman Performansı", fontSize = 11.sp, color = Color(0xFFE5C158))
-                    }
+                    Text("Raporlarım", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF1B263B),

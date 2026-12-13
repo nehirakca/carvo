@@ -91,7 +91,6 @@ fun AddListingScreen(
 
     // Adım 1: Temel Araç Bilgileri + Konum
     var plate by remember { mutableStateOf("") }
-    var vin by remember { mutableStateOf("") }
     var brand by remember { mutableStateOf("") }
     var seriesModel by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("2022") }
@@ -242,7 +241,7 @@ fun AddListingScreen(
 
         return CreateVehicleRequest(
             plate = plate.trim().uppercase(),
-            vin = vin.trim().uppercase().ifBlank { "CRV${System.currentTimeMillis()}".take(17) },
+            vin = "CRV${System.currentTimeMillis()}".take(17),
             brand = brand.trim(),
             seriesModel = seriesModel.trim().ifBlank { "Standart Paket" },
             year = year.toIntOrNull() ?: 2022,
@@ -407,12 +406,6 @@ fun AddListingScreen(
                             onValueChange = { plate = it.uppercase() },
                             label = "Araç Plakası (Zorunlu)",
                             placeholder = "34 ABC 123"
-                        )
-                        FormTextField(
-                            value = vin,
-                            onValueChange = { vin = it.uppercase() },
-                            label = "Şasi Numarası (VIN - 17 Hane)",
-                            placeholder = "WVGZZZ5NZLM123456"
                         )
                         FormTextField(
                             value = brand,
