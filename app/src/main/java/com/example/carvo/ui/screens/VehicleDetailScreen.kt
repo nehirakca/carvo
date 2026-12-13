@@ -36,6 +36,13 @@ import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.api.RetrofitClient
 import com.example.carvo.data.model.UpdateConsultantVehicleRequest
 import com.example.carvo.data.model.VehicleTours360Response
+import com.example.carvo.ui.components.ExpertisePartsEditor
+import com.example.carvo.ui.components.MiniVehicleMapBox
+import com.example.carvo.ui.components.buildDamageSummaryFromExpertise
+import com.example.carvo.ui.components.defaultExpertiseMap
+import com.example.carvo.ui.components.parseExpertiseMapFromJson
+import com.example.carvo.ui.components.resolveVehicleCoordinates
+import com.example.carvo.ui.components.serializeExpertiseMap
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.google.gson.Gson
@@ -190,16 +197,23 @@ fun VehicleDetailScreen(
         }
     }
 
+    val (resolvedLat, resolvedLng) = remember(vehicle.locationLat, vehicle.locationLng, vehicle.locationCity, vehicle.locationDistrict) {
+        resolveVehicleCoordinates(
+            lat = vehicle.locationLat,
+            lng = vehicle.locationLng,
+            city = vehicle.locationCity,
+            district = vehicle.locationDistrict
+        )
+    }
+
     fun openDirections() {
-        val lat = vehicle.locationLat ?: 41.1082
-        val lng = vehicle.locationLng ?: 29.0201
         val label = Uri.encode("${vehicle.locationDistrict ?: "Maslak"}, ${vehicle.locationCity ?: "İstanbul"}")
-        val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)")
+        val uri = Uri.parse("geo:$resolvedLat,$resolvedLng?q=$resolvedLat,$resolvedLng($label)")
         val intent = Intent(Intent.ACTION_VIEW, uri)
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            val webUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=$lat,$lng")
+            val webUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=$resolvedLat,$resolvedLng")
             context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
         }
     }
@@ -215,7 +229,13 @@ fun VehicleDetailScreen(
         var editTransmission by remember(vehicle.id) { mutableStateOf(vehicle.transmission) }
         var editBodyType by remember(vehicle.id) { mutableStateOf(vehicle.bodyType ?: "") }
         var editColor by remember(vehicle.id) { mutableStateOf(vehicle.color ?: "") }
+        var editEnginePowerHp by remember(vehicle.id) { mutableStateOf((vehicle.enginePowerHp ?: 150).toString()) }
+        var editEngineCapacityCc by remember(vehicle.id) { mutableStateOf((vehicle.engineCapacityCc ?: 1498).toString()) }
+        var editTraction by remember(vehicle.id) { mutableStateOf(vehicle.traction ?: "Önden Çekiş") }
         var editDamage by remember(vehicle.id) { mutableStateOf(vehicle.damageStatus ?: "Hatasız / Boyasız") }
+        var editEngineMechanic by remember(vehicle.id) { mutableStateOf(vehicle.engineMechanicStatus ?: "Kusursuz (%95+)") }
+        var editInspection by remember(vehicle.id) { mutableStateOf(vehicle.inspectionValidUntil ?: "2027-06-15") }
+        var editExpertiseMap by remember(vehicle.id) { mutableStateOf(parseExpertiseMapFromJson(vehicle.expertiseJson)) }
         var editTramer by remember(vehicle.id) { mutableStateOf((vehicle.tramerAmount ?: 0.0).toLong().toString()) }
         var editCity by remember(vehicle.id) { mutableStateOf(vehicle.locationCity ?: "İstanbul") }
         var editDistrict by remember(vehicle.id) { mutableStateOf(vehicle.locationDistrict ?: "Maslak") }
@@ -408,9 +428,49 @@ fun VehicleDetailScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
+                            value = editEnginePowerHp,
+                            onValueChange = { editEnginePowerHp = it.filter { ch -> ch.isDigit() }.take(4) },
+                            label = { Text("Motor Gücü (HP)", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editEngineCapacityCc,
+                            onValueChange = { editEngineCapacityCc = it.filter { ch -> ch.isDigit() }.take(5) },
+                            label = { Text("Motor Hacmi (cc)", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Text("Çekiş Sistemi", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Önden Çekiş", "Arkadan İtiş", "4x4 / AWD").forEach { opt ->
+                            val selected = editTraction == opt
+                            FilterChip(
+                                selected = selected,
+                                onClick = { editTraction = opt },
+                                label = { Text(opt, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CarvoNavyPrimary,
+                                    selectedLabelColor = CarvoGoldLight,
+                                    containerColor = CarvoBackground,
+                                    labelColor = CarvoNavyPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
                             value = editDamage,
                             onValueChange = { editDamage = it },
-                            label = { Text("Hasar Durumu", fontSize = 11.sp) },
+                            label = { Text("Hasar / Kaporta Özeti", fontSize = 11.sp) },
                             singleLine = true,
                             modifier = Modifier.weight(1.2f)
                         )
@@ -423,6 +483,50 @@ fun VehicleDetailScreen(
                             modifier = Modifier.weight(0.8f)
                         )
                     }
+
+                    Text("Motor & Mekanik Durumu", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Kusursuz (%95+)", "İyi (%85-94)", "Orta (%75-84)", "Bakım Gerekli").forEach { opt ->
+                            val selected = editEngineMechanic == opt
+                            FilterChip(
+                                selected = selected,
+                                onClick = { editEngineMechanic = opt },
+                                label = { Text(opt, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CarvoNavyPrimary,
+                                    selectedLabelColor = CarvoGoldLight,
+                                    containerColor = CarvoBackground,
+                                    labelColor = CarvoNavyPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = editInspection,
+                        onValueChange = { editInspection = it },
+                        label = { Text("TÜVTÜRK Muayene Bitiş (YYYY-AA-GG)", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    ExpertisePartsEditor(
+                        expertiseMap = editExpertiseMap,
+                        onChangePart = { part, nextStatus ->
+                            val updated = editExpertiseMap.toMutableMap().apply { put(part, nextStatus) }
+                            editExpertiseMap = updated
+                            editDamage = buildDamageSummaryFromExpertise(updated)
+                        },
+                        onResetAllOriginal = {
+                            val reset = defaultExpertiseMap()
+                            editExpertiseMap = reset
+                            editDamage = "Hatasız / Boyasız"
+                        },
+                        initiallyExpanded = true
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = editCity,
@@ -544,8 +648,14 @@ fun VehicleDetailScreen(
                                         transmission = editTransmission.trim().ifBlank { null },
                                         bodyType = editBodyType.trim().ifBlank { null },
                                         color = editColor.trim().ifBlank { null },
-                                        damageStatus = editDamage.trim().ifBlank { null },
+                                        enginePowerHp = editEnginePowerHp.toIntOrNull(),
+                                        engineCapacityCc = editEngineCapacityCc.toIntOrNull(),
+                                        traction = editTraction.trim().ifBlank { null },
+                                        damageStatus = editDamage.trim().ifBlank { buildDamageSummaryFromExpertise(editExpertiseMap) },
+                                        expertiseJson = serializeExpertiseMap(editExpertiseMap),
+                                        engineMechanicStatus = editEngineMechanic.trim().ifBlank { null },
                                         tramerAmount = editTramer.toDoubleOrNull(),
+                                        inspectionValidUntil = editInspection.trim().ifBlank { null },
                                         mechanicNotes = editNotes.trim().ifBlank { null },
                                         locationCity = editCity.trim().ifBlank { null },
                                         locationDistrict = editDistrict.trim().ifBlank { null },
@@ -895,32 +1005,42 @@ fun VehicleDetailScreen(
                 }
             }
 
-            // 2.2 KONUM VE YOL TARİFİ KARTI
+            // 2.2 KONUM VE GÖMÜLÜ MİNİ HARİTA KARTI
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = CarvoCardSurface)
+                colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier.size(42.dp).background(CarvoGoldAccent.copy(alpha = 0.15f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = CarvoGoldAccent)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(42.dp).background(CarvoGoldAccent.copy(alpha = 0.15f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = CarvoGoldAccent)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${vehicle.locationDistrict ?: "Maslak"}, ${vehicle.locationCity ?: "İstanbul"}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CarvoNavyPrimary)
+                            Text(vehicle.locationAddress ?: "Carvo Showroom Güvencesiyle", fontSize = 11.sp, color = CarvoTextSecondary)
+                        }
+                        OutlinedButton(onClick = { openDirections() }, shape = RoundedCornerShape(10.dp)) {
+                            Icon(Icons.Default.Directions, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Yol Tarifi", fontSize = 11.sp, color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${vehicle.locationDistrict ?: "Maslak"}, ${vehicle.locationCity ?: "İstanbul"}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CarvoNavyPrimary)
-                        Text(vehicle.locationAddress ?: "Carvo Showroom Güvencesiyle", fontSize = 11.sp, color = CarvoTextSecondary)
-                    }
-                    OutlinedButton(onClick = { openDirections() }, shape = RoundedCornerShape(10.dp)) {
-                        Icon(Icons.Default.Directions, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Yol Tarifi", fontSize = 11.sp, color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
-                    }
+
+                    MiniVehicleMapBox(
+                        latitude = resolvedLat,
+                        longitude = resolvedLng,
+                        label = "${vehicle.locationDistrict ?: "Maslak"}, ${vehicle.locationCity ?: "İstanbul"}",
+                        onOpenFullMap = { openDirections() }
+                    )
                 }
             }
 

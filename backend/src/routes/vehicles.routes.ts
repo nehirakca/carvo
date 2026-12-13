@@ -6,6 +6,7 @@ import prisma from '../prisma';
 import { sendSuccess, sendError } from '../utils/response';
 import { optionalAuth, authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
 import { enrichVehicleForRole, computeAdminKpi, closeVehicleSaleRecord } from '../utils/portfolioHelpers';
+import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
 
 const router = Router();
 
@@ -400,6 +401,11 @@ router.patch('/:id/price', authenticateToken, requireRoles(['ADMIN']), async (re
       return sendError(res, 'Geçerli bir satış fiyatı giriniz.', 400);
     }
 
+    const existing = await prisma.vehicle.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, 'Araç bulunamadı.', 404);
+    }
+
     const data: any = { price: parseFloat(price.toString()) };
     if (status && ['ACTIVE', 'PREPARATION', 'RESERVED', 'ARCHIVED'].includes(status)) {
       data.status = status;
@@ -415,7 +421,25 @@ router.patch('/:id/price', authenticateToken, requireRoles(['ADMIN']), async (re
       },
     });
 
-    return sendSuccess(res, enrichVehicleForRole(updated, req.user?.role), 'Hedef satış fiyatı güncellendi');
+    let priceDropNotifiedCount = 0;
+    if (updated.price < existing.price) {
+      priceDropNotifiedCount = await notifyFavoritedUsersOnPriceDrop({
+        vehicleId: updated.id,
+        plate: updated.plate,
+        brand: updated.brand,
+        seriesModel: updated.series_model,
+        year: updated.year,
+        oldPrice: existing.price,
+        newPrice: updated.price,
+      });
+    }
+
+    const msg =
+      priceDropNotifiedCount > 0
+        ? `Hedef satış fiyatı güncellendi • Favoriye ekleyen ${priceDropNotifiedCount} kullanıcıya bildirim gönderildi`
+        : 'Hedef satış fiyatı güncellendi';
+
+    return sendSuccess(res, enrichVehicleForRole(updated, req.user?.role), msg);
   } catch (error: any) {
     return sendError(res, 'Fiyat güncellenemedi: ' + error.message, 500);
   }

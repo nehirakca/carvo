@@ -4,6 +4,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="carvo_navy_primary">#FF1B263B</color>
     <color name="carvo_navy_dark">#FF0D1B2A</color>
+    <color name="carvo_launcher_bg">#FF172438</color>
     <color name="carvo_gold_accent">#FFC59B27</color>
     <color name="carvo_background">#FFF4F6F9</color>
     <color name="carvo_card_surface">#FFFFFFFF</color>

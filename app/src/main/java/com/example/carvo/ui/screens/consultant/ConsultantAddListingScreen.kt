@@ -42,6 +42,10 @@ import coil.compose.AsyncImage
 import com.example.carvo.data.model.ConsultantCreateVehicleRequest
 import com.example.carvo.data.util.LocationHelper
 import com.example.carvo.data.util.PhotoHelper
+import com.example.carvo.ui.components.ExpertisePartsEditor
+import com.example.carvo.ui.components.buildDamageSummaryFromExpertise
+import com.example.carvo.ui.components.defaultExpertiseMap
+import com.example.carvo.ui.components.serializeExpertiseMap
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
@@ -77,9 +81,14 @@ fun ConsultantAddListingScreen(
     var transmission by remember { mutableStateOf("Otomatik") }
     var bodyType by remember { mutableStateOf("SUV") }
     var color by remember { mutableStateOf("Beyaz") }
+    var enginePowerHp by remember { mutableStateOf("150") }
+    var engineCapacityCc by remember { mutableStateOf("1498") }
+    var traction by remember { mutableStateOf("Önden Çekiş") }
     var price by remember { mutableStateOf("") }
     var acquisitionType by remember { mutableStateOf("OWN") }
     var damageStatus by remember { mutableStateOf("Hatasız / Boyasız") }
+    var engineMechanicStatus by remember { mutableStateOf("Kusursuz (%95+)") }
+    var expertiseMap by remember { mutableStateOf(defaultExpertiseMap()) }
     var tramerAmount by remember { mutableStateOf("0") }
     var inspectionValidUntil by remember { mutableStateOf("2027-06-15") }
     var mechanicNotes by remember { mutableStateOf("") }
@@ -409,9 +418,14 @@ fun ConsultantAddListingScreen(
             transmission = transmission,
             bodyType = bodyType,
             color = color.trim().ifBlank { null },
+            enginePowerHp = enginePowerHp.toIntOrNull(),
+            engineCapacityCc = engineCapacityCc.toIntOrNull(),
+            traction = traction,
             price = parsedPrice,
             acquisitionType = acquisitionType,
-            damageStatus = damageStatus,
+            damageStatus = damageStatus.trim().ifBlank { buildDamageSummaryFromExpertise(expertiseMap) },
+            expertiseJson = serializeExpertiseMap(expertiseMap),
+            engineMechanicStatus = engineMechanicStatus,
             mechanicNotes = mechanicNotes.trim().ifBlank { null },
             tramerAmount = tramerAmount.toDoubleOrNull() ?: 0.0,
             inspectionValidUntil = inspectionValidUntil.trim().ifBlank { null },
@@ -619,6 +633,33 @@ fun ConsultantAddListingScreen(
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
+                                        value = enginePowerHp,
+                                        onValueChange = { enginePowerHp = it.filter { ch -> ch.isDigit() }.take(4) },
+                                        label = { Text("Motor Gücü (HP)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = engineCapacityCc,
+                                        onValueChange = { engineCapacityCc = it.filter { ch -> ch.isDigit() }.take(5) },
+                                        label = { Text("Motor Hacmi (cc)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                // Çekiş Sistemi
+                                ChipSelectorRow(
+                                    title = "Çekiş Sistemi",
+                                    options = listOf("Önden Çekiş", "Arkadan İtiş", "4x4 / AWD"),
+                                    selected = traction,
+                                    onSelect = { traction = it }
+                                )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
                                         value = color,
                                         onValueChange = { color = it },
                                         label = { Text("Renk") },
@@ -635,12 +676,36 @@ fun ConsultantAddListingScreen(
                                     )
                                 }
 
+                                // Motor & Mekanik Durumu
+                                ChipSelectorRow(
+                                    title = "Motor & Mekanik Durumu",
+                                    options = listOf("Kusursuz (%95+)", "İyi (%85-94)", "Orta (%75-84)", "Bakım Gerekli"),
+                                    selected = engineMechanicStatus,
+                                    onSelect = { engineMechanicStatus = it }
+                                )
+
                                 OutlinedTextField(
                                     value = damageStatus,
                                     onValueChange = { damageStatus = it },
                                     label = { Text("Hasar / Ekspertiz Özeti") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
+                                )
+
+                                // 13 Parça Ekspertiz (Kaporta & Boya / Değişen — Açık Görünüm)
+                                ExpertisePartsEditor(
+                                    expertiseMap = expertiseMap,
+                                    onChangePart = { part, nextStatus ->
+                                        val updated = expertiseMap.toMutableMap().apply { put(part, nextStatus) }
+                                        expertiseMap = updated
+                                        damageStatus = buildDamageSummaryFromExpertise(updated)
+                                    },
+                                    onResetAllOriginal = {
+                                        val reset = defaultExpertiseMap()
+                                        expertiseMap = reset
+                                        damageStatus = "Hatasız / Boyasız"
+                                    },
+                                    initiallyExpanded = true
                                 )
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

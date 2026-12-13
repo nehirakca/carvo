@@ -103,7 +103,7 @@ fun AdminReportsScreen(
                     onClick = { selectedTab = 1 },
                     text = {
                         Text(
-                            "Danışman Raporları (${consultantReports.size})",
+                            "Ekip Performansı (${consultantReports.size})",
                             fontSize = 12.5.sp,
                             fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
                             color = if (selectedTab == 1) Color(0xFFE5C158) else Color(0xFFCBD5E1)

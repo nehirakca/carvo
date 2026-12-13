@@ -1,10 +1,11 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
-    <style name="Base.Theme.Carvo" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Base.Theme.Carvo" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/carvo_navy_primary</item>
         <item name="colorSecondary">@color/carvo_gold_accent</item>
         <item name="android:statusBarColor">@color/carvo_navy_primary</item>
         <item name="android:windowBackground">@color/carvo_background</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 
     <style name="Theme.Carvo" parent="Base.Theme.Carvo" />

@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.carvo.ui.screens.consultant.NavFavoritesStarIcon
 import com.example.carvo.ui.screens.consultant.NavHomeIcon
 import com.example.carvo.ui.screens.consultant.NavNotificationsBellIcon
 import com.example.carvo.ui.screens.consultant.NavProfileUserIcon
@@ -38,7 +37,6 @@ fun CarvoBottomBar(
 ) {
     val tabs = listOf(
         BottomNavTab("home", "Ana Sayfa"),
-        BottomNavTab("favorites", "Favoriler"),
         BottomNavTab("reports", "Raporlarım"),
         BottomNavTab("notifications", "Bildirimler"),
         BottomNavTab("profile", "Profil")
@@ -76,7 +74,6 @@ fun CarvoBottomBar(
                         Box(modifier = Modifier.padding(top = 2.dp, end = 2.dp)) {
                             when (tab.route) {
                                 "home" -> NavHomeIcon(selected = selected, tint = iconTint)
-                                "favorites" -> NavFavoritesStarIcon(selected = selected, tint = iconTint)
                                 "reports" -> NavReportsChartIcon(selected = selected, tint = iconTint)
                                 "notifications" -> NavNotificationsBellIcon(selected = selected, tint = iconTint)
                                 else -> NavProfileUserIcon(selected = selected, tint = iconTint)
