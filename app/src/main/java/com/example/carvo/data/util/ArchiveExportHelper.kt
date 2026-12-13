@@ -258,6 +258,32 @@ object ArchiveExportHelper {
         }
     }
 
+    suspend fun downloadCustomerContractPdf(
+        context: Context,
+        contractId: String,
+        contractNo: String
+    ): Result<ExportedFileResult> = withContext(Dispatchers.IO) {
+        try {
+            val response = RetrofitClient.customerApi.downloadContractPdf(contractId)
+            if (!response.isSuccessful) {
+                val errText = parseErrorBody(
+                    response.errorBody()?.string(),
+                    "Sözleşme PDF indirilemedi (${response.code()})"
+                )
+                return@withContext Result.failure(IllegalStateException(errText))
+            }
+            val bytes = response.body()?.bytes()
+                ?: return@withContext Result.failure(IllegalStateException("Sunucudan boş PDF verisi döndü."))
+
+            val safeNo = contractNo.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { contractId.take(8) }
+            val fileName = "Carvo_Sozlesme_${safeNo}.pdf"
+            val saved = persistExportBytes(context, bytes, fileName, MIME_PDF)
+            Result.success(saved)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun persistExportBytes(
         context: Context,
         bytes: ByteArray,

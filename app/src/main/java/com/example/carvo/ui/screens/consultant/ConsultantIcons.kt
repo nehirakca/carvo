@@ -182,6 +182,41 @@ internal fun NavProfileUserIcon(selected: Boolean, tint: Color) {
     }
 }
 
+@Composable
+internal fun NavMessagesChatIcon(selected: Boolean, tint: Color) {
+    Canvas(modifier = Modifier.size(21.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.55.dp.toPx()
+        val bubble = Path().apply {
+            moveTo(w * 0.14f, h * 0.24f)
+            quadraticTo(w * 0.14f, h * 0.14f, w * 0.24f, h * 0.14f)
+            lineTo(w * 0.76f, h * 0.14f)
+            quadraticTo(w * 0.86f, h * 0.14f, w * 0.86f, h * 0.24f)
+            lineTo(w * 0.86f, h * 0.62f)
+            quadraticTo(w * 0.86f, h * 0.72f, w * 0.76f, h * 0.72f)
+            lineTo(w * 0.42f, h * 0.72f)
+            lineTo(w * 0.20f, h * 0.88f)
+            lineTo(w * 0.24f, h * 0.72f)
+            quadraticTo(w * 0.14f, h * 0.72f, w * 0.14f, h * 0.62f)
+            close()
+        }
+        if (selected) {
+            drawPath(bubble, color = tint)
+            val dotR = 1.4.dp.toPx()
+            drawCircle(CarvoNavyDark, dotR, Offset(w * 0.36f, h * 0.43f))
+            drawCircle(CarvoNavyDark, dotR, Offset(w * 0.50f, h * 0.43f))
+            drawCircle(CarvoNavyDark, dotR, Offset(w * 0.64f, h * 0.43f))
+        } else {
+            drawPath(bubble, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val dotR = 1.3.dp.toPx()
+            drawCircle(tint, dotR, Offset(w * 0.36f, h * 0.43f))
+            drawCircle(tint, dotR, Offset(w * 0.50f, h * 0.43f))
+            drawCircle(tint, dotR, Offset(w * 0.64f, h * 0.43f))
+        }
+    }
+}
+
 // ============================================================================
 // ORTAK ARAÇ ÇİZİM YARDIMCILARI (Önden Görünüm & Yandan Görünüm)
 // ============================================================================

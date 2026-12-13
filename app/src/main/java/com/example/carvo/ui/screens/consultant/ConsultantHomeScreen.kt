@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.ui.navigation.Screen
+import com.example.carvo.ui.screens.customer.CarvoNotificationBellButton
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
@@ -46,20 +47,21 @@ private data class ConsultantBottomNavTab(
 )
 
 /**
- * Satış Danışmanı alt gezinme çubuğu — Görsel Mockup ile Birebir Uyumlu 5 Sekme:
- * Ana Sayfa, Favoriler, Raporlarım, Bildirimler, Profil.
+ * Satış Danışmanı alt gezinme çubuğu — 5 Sekme:
+ * Ana Sayfa, Favoriler, Raporlarım, Mesajlarım, Profil.
  */
 @Composable
 internal fun ConsultantBottomBar(
     currentRoute: String,
     unreadNotificationCount: Int = 0,
+    unreadMessageCount: Int = 0,
     onNavigateTab: (String) -> Unit
 ) {
     val tabs = listOf(
         ConsultantBottomNavTab(Screen.Home.route, "Ana Sayfa"),
         ConsultantBottomNavTab(Screen.Favorites.route, "Favoriler"),
         ConsultantBottomNavTab(Screen.Reports.route, "Raporlarım"),
-        ConsultantBottomNavTab(Screen.Notifications.route, "Bildirimler"),
+        ConsultantBottomNavTab(Screen.Messages.route, "Mesajlarım"),
         ConsultantBottomNavTab(Screen.Profile.route, "Profil")
     )
 
@@ -68,66 +70,69 @@ internal fun ConsultantBottomBar(
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 12.dp
     ) {
-        NavigationBar(
-            containerColor = Color.Transparent,
-            contentColor = CarvoCardSurface,
-            tonalElevation = 0.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(66.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val iconTint = if (selected) CarvoGoldAccent else Color(0xFFA0AEC0)
+                val badgeCount = if (tab.route == Screen.Messages.route) unreadMessageCount else 0
 
-                val renderIcon: @Composable () -> Unit = {
-                    when (tab.route) {
-                        Screen.Home.route -> NavHomeIcon(selected = selected, tint = iconTint)
-                        Screen.Favorites.route -> NavFavoritesStarIcon(selected = selected, tint = iconTint)
-                        Screen.Reports.route -> NavReportsChartIcon(selected = selected, tint = iconTint)
-                        Screen.Notifications.route -> NavNotificationsBellIcon(selected = selected, tint = iconTint)
-                        else -> NavProfileUserIcon(selected = selected, tint = iconTint)
-                    }
-                }
-
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        if (!selected) onNavigateTab(tab.route)
-                    },
-                    icon = {
-                        if (tab.route == Screen.Notifications.route && unreadNotificationCount > 0) {
-                            BadgedBox(
-                                badge = {
-                                    Badge(
-                                        containerColor = CarvoGoldAccent,
-                                        contentColor = CarvoNavyDark
-                                    ) {
-                                        Text(
-                                            text = if (unreadNotificationCount > 9) "9+" else "$unreadNotificationCount",
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            ) {
-                                renderIcon()
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { if (!selected) onNavigateTab(tab.route) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Box(modifier = Modifier.padding(top = 2.dp, end = 2.dp)) {
+                            when (tab.route) {
+                                Screen.Home.route -> NavHomeIcon(selected = selected, tint = iconTint)
+                                Screen.Favorites.route -> NavFavoritesStarIcon(selected = selected, tint = iconTint)
+                                Screen.Reports.route -> NavReportsChartIcon(selected = selected, tint = iconTint)
+                                Screen.Messages.route -> NavMessagesChatIcon(selected = selected, tint = iconTint)
+                                else -> NavProfileUserIcon(selected = selected, tint = iconTint)
                             }
-                        } else {
-                            renderIcon()
                         }
-                    },
-                    label = {
-                        Text(
-                            text = tab.label,
-                            color = if (selected) CarvoGoldAccent else Color(0xFFA0AEC0),
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = Color.Transparent
+                        if (badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                                    .clip(CircleShape)
+                                    .background(CarvoGoldAccent)
+                                    .padding(horizontal = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (badgeCount > 9) "9+" else "$badgeCount",
+                                    color = CarvoNavyDark,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    lineHeight = 9.sp
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = tab.label,
+                        color = iconTint,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        textAlign = TextAlign.Center
                     )
-                )
+                }
             }
         }
     }
@@ -352,6 +357,16 @@ fun ConsultantHomeScreen(
                         style = Stroke(width = 1.6.dp.toPx())
                     )
                 }
+
+                // Sağ üst: Bildirimler ikonu (okunmamış rozetli)
+                CarvoNotificationBellButton(
+                    unreadCount = unreadCount,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 10.dp, end = 14.dp),
+                    onClick = { onNavigate(Screen.Notifications.route) }
+                )
 
                 // Merkez: CARVO + Danışman Adı & Rozeti
                 Column(
