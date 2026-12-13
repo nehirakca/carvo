@@ -135,11 +135,6 @@ fun ConsultantProfileScreen(
                         fontSize = 18.sp
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = { onNavigateTab(Screen.Home.route) }) {
-                        Icon(Icons.Default.Home, contentDescription = "Ana Sayfa", tint = CarvoGoldAccent)
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         },

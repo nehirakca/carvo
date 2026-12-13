@@ -30,6 +30,74 @@ object PhotoHelper {
         return uri to file
     }
 
+    fun createTempCameraVideoUri(context: Context, tag: String = "exterior"): Pair<Uri, File> {
+        val dir = File(context.cacheDir, "camera_videos").apply {
+            if (!exists()) mkdirs()
+        }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(dir, "carvo_360_${tag}_${stamp}_${System.currentTimeMillis() % 1000}.mp4")
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.provider",
+            file
+        )
+        return uri to file
+    }
+
+    suspend fun readVideoBytesAndMime(
+        context: Context,
+        uriString: String,
+        maxBytes: Long = 55L * 1024L * 1024L
+    ): Pair<ByteArray, String>? = withContext(Dispatchers.IO) {
+        try {
+            val uri = Uri.parse(uriString)
+            val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+            val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) return@withContext null
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
+            } ?: return@withContext null
+            if (bytes.isEmpty()) null else (bytes to mime)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getVideoLabel(context: Context, uriString: String): String {
+        if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
+            return uriString.substringAfterLast("/").take(28).ifBlank { "Harici 360° Video Linki" }
+        }
+        return try {
+            val uri = Uri.parse(uriString)
+            var name: String? = null
+            var sizeBytes: Long? = null
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (nameIdx >= 0) name = cursor.getString(nameIdx)
+                    if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
+                }
+            }
+            val cleanName = (name ?: uri.lastPathSegment ?: "360_video.mp4").take(24)
+            val sizeText = sizeBytes?.takeIf { it > 0 }?.let {
+                val mb = it.toDouble() / (1024.0 * 1024.0)
+                String.format(Locale.US, " (%.1f MB)", mb)
+            } ?: ""
+            "$cleanName$sizeText"
+        } catch (_: Exception) {
+            "360° Video Seçildi"
+        }
+    }
+
     suspend fun encodeUriToBase64Jpeg(
         context: Context,
         uriString: String,

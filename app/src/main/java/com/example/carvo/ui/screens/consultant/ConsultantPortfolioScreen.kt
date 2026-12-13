@@ -30,6 +30,7 @@ import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.model.ConsultantVehicle
 import com.example.carvo.data.util.ArchiveExportHelper
 import com.example.carvo.data.util.ExportedFileResult
+import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
@@ -48,6 +49,7 @@ fun ConsultantPortfolioScreen(
     viewModel: CarvoViewModel,
     consultantViewModel: ConsultantViewModel,
     onNavigateBack: () -> Unit,
+    onNavigateTab: (String) -> Unit = {},
     onNavigateToAddListing: () -> Unit,
     onNavigateToVehicleDetail: (String) -> Unit
 ) {
@@ -222,24 +224,12 @@ fun ConsultantPortfolioScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Araç Portföyüm",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Sorumlu Olduğunuz Araçlar (${filteredList.size})",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = CarvoCardSurface)
-                    }
+                    Text(
+                        text = "Araç Portföyüm",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 },
                 actions = {
                     Button(
@@ -269,13 +259,10 @@ fun ConsultantPortfolioScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNavigateToAddListing,
-                containerColor = CarvoGoldAccent,
-                contentColor = CarvoNavyDark,
-                icon = { Icon(Icons.Default.AddCircleOutline, contentDescription = null) },
-                text = { Text("İlan Gir", fontWeight = FontWeight.Bold) }
+        bottomBar = {
+            ConsultantBottomBar(
+                currentRoute = Screen.Portfolio.route,
+                onNavigateTab = onNavigateTab
             )
         }
     ) { innerPadding ->
@@ -372,7 +359,7 @@ fun ConsultantPortfolioScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Yeni araç eklemek için sağ alttaki 'İlan Gir' butonunu kullanabilirsiniz.",
+                                text = "Yeni araç eklemek için Ana Sayfa’daki 'İlan Gir' modülünü kullanabilirsiniz.",
                                 color = CarvoTextSecondary,
                                 fontSize = 12.sp
                             )
@@ -381,7 +368,7 @@ fun ConsultantPortfolioScreen(
                 }
                 else -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 88.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filteredList, key = { it.id }) { vehicle ->

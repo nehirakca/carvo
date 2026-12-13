@@ -219,10 +219,10 @@ fun VehicleLookupScreen(
                             Icon(Icons.Default.Search, contentDescription = null, tint = CarvoNavyDark)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "SİGORTA & EMNİYET VERİTABANINDA SORGULA",
+                                text = "Sorgula",
                                 color = CarvoNavyDark,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 14.sp
                             )
                         }
                     }

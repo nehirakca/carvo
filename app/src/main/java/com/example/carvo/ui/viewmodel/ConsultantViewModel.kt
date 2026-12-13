@@ -12,6 +12,8 @@ import com.example.carvo.data.model.ConsultantPerformanceReport
 import com.example.carvo.data.model.ConsultantVehicle
 import com.example.carvo.data.model.CreateCustomerRequest
 import com.example.carvo.data.model.Customer
+import com.example.carvo.data.model.LiveMarketAnalyticsResponse
+import com.example.carvo.data.model.LiveSalesAnalyticsResponse
 import com.example.carvo.data.model.UpdateConsultantAppointmentRequest
 import com.example.carvo.data.model.UpdateConsultantCustomerRequest
 import com.example.carvo.data.model.UploadPhotoRequest
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import retrofit2.HttpException
 import java.io.IOException
@@ -71,6 +75,19 @@ class ConsultantViewModel : ViewModel() {
 
     private val _isLoadingPerformance = MutableStateFlow(false)
     val isLoadingPerformance: StateFlow<Boolean> = _isLoadingPerformance.asStateFlow()
+
+    // 5.1 Canlı Veritabanı Satış & Piyasa Analizi
+    private val _liveSalesAnalytics = MutableStateFlow<LiveSalesAnalyticsResponse?>(null)
+    val liveSalesAnalytics: StateFlow<LiveSalesAnalyticsResponse?> = _liveSalesAnalytics.asStateFlow()
+
+    private val _isLoadingLiveSales = MutableStateFlow(false)
+    val isLoadingLiveSales: StateFlow<Boolean> = _isLoadingLiveSales.asStateFlow()
+
+    private val _liveMarketAnalytics = MutableStateFlow<LiveMarketAnalyticsResponse?>(null)
+    val liveMarketAnalytics: StateFlow<LiveMarketAnalyticsResponse?> = _liveMarketAnalytics.asStateFlow()
+
+    private val _isLoadingLiveMarket = MutableStateFlow(false)
+    val isLoadingLiveMarket: StateFlow<Boolean> = _isLoadingLiveMarket.asStateFlow()
 
     // 6. Danışman Bildirimleri
     private val _notifications = MutableStateFlow<List<ConsultantNotification>>(emptyList())
@@ -123,6 +140,8 @@ class ConsultantViewModel : ViewModel() {
         request: ConsultantCreateVehicleRequest,
         photoUris: List<String>,
         selectedCoverIndex: Int,
+        exteriorVideoUri: String? = null,
+        interiorVideoUri: String? = null,
         onResult: (success: Boolean, message: String) -> Unit
     ) {
         viewModelScope.launch {
@@ -144,6 +163,26 @@ class ConsultantViewModel : ViewModel() {
                     }
                 }
 
+                // 360° Dış ve İç Video Turlarını sunucuya yükle (veya doğrudan URL ise koru)
+                suspend fun resolveTourVideo(uriOrUrl: String?, tourType: String): String? {
+                    val raw = uriOrUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                    if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/uploads/")) {
+                        return raw
+                    }
+                    val data = PhotoHelper.readVideoBytesAndMime(context.applicationContext, raw)
+                        ?: throw IllegalStateException("360° ${if (tourType == "INTERIOR") "İç" else "Dış"} video okunamadı veya 55 MB sınırını aşıyor.")
+                    val (bytes, mime) = data
+                    val body = bytes.toRequestBody(mime.toMediaTypeOrNull() ?: "video/mp4".toMediaTypeOrNull())
+                    val uploadRes = api.uploadVideo(tourType = tourType, videoBody = body)
+                    if (uploadRes.success && uploadRes.data != null) {
+                        return uploadRes.data.url
+                    }
+                    throw IllegalStateException(uploadRes.message ?: "360° video sunucuya yüklenemedi.")
+                }
+
+                val resolvedExteriorVideoUrl = resolveTourVideo(exteriorVideoUri, "EXTERIOR")
+                val resolvedInteriorVideoUrl = resolveTourVideo(interiorVideoUri, "INTERIOR")
+
                 val coverUrl = uploadedUrls.getOrNull(selectedCoverIndex)
                     ?: uploadedUrls.firstOrNull()
                     ?: request.coverImageUrl
@@ -151,13 +190,17 @@ class ConsultantViewModel : ViewModel() {
 
                 val finalRequest = request.copy(
                     coverImageUrl = coverUrl,
-                    imagesJson = imagesJson
+                    imagesJson = imagesJson,
+                    tour360ExteriorUrl = resolvedExteriorVideoUrl ?: request.tour360ExteriorUrl,
+                    tour360InteriorUrl = resolvedInteriorVideoUrl ?: request.tour360InteriorUrl
                 )
 
                 val res = api.createVehicle(finalRequest)
                 if (res.success) {
                     fetchVehicles(status = "ALL")
                     fetchPerformanceReport()
+                    fetchLiveMarketAnalytics()
+                    fetchLiveSalesAnalytics()
                     onResult(true, res.message ?: "İlanınız yönetici onayına gönderildi")
                 } else {
                     onResult(false, res.message ?: "İlan kaydedilemedi.")
@@ -171,7 +214,8 @@ class ConsultantViewModel : ViewModel() {
     fun fetchCustomers(
         search: String? = null,
         customerType: String? = null,
-        leadStatus: String? = null
+        leadStatus: String? = null,
+        archived: String? = "all"
     ) {
         viewModelScope.launch {
             _isLoadingCustomers.value = true
@@ -179,7 +223,8 @@ class ConsultantViewModel : ViewModel() {
                 val res = api.getCustomers(
                     search = search?.trim()?.takeIf { it.isNotEmpty() },
                     customerType = customerType?.takeIf { it != "ALL" },
-                    leadStatus = leadStatus?.takeIf { it != "ALL" }
+                    leadStatus = leadStatus?.takeIf { it != "ALL" },
+                    archived = archived
                 )
                 if (res.success && res.data != null) {
                     _customers.value = res.data
@@ -232,9 +277,33 @@ class ConsultantViewModel : ViewModel() {
                 )
                 if (res.success) {
                     fetchCustomers()
+                    fetchVehicles(status = "ALL")
+                    fetchPerformanceReport()
+                    fetchLiveSalesAnalytics()
+                    fetchLiveMarketAnalytics()
                     onResult(true, res.message ?: "Müşteri güncellendi")
                 } else {
                     onResult(false, res.message ?: "Güncellenemedi")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun deleteCustomer(
+        customerId: String,
+        onResult: (success: Boolean, message: String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = api.deleteCustomer(customerId)
+                if (res.success) {
+                    fetchCustomers()
+                    fetchPerformanceReport()
+                    onResult(true, res.message ?: "Müşteri silindi")
+                } else {
+                    onResult(false, res.message ?: "Müşteri silinemedi")
                 }
             } catch (e: Exception) {
                 onResult(false, extractError(e))
@@ -374,6 +443,48 @@ class ConsultantViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun fetchLiveSalesAnalytics(branch: String = "ALL", month: String = "ALL") {
+        viewModelScope.launch {
+            _isLoadingLiveSales.value = true
+            try {
+                val res = api.getLiveSalesAnalytics(branch = branch, month = month)
+                if (res.success && res.data != null) {
+                    _liveSalesAnalytics.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Satış analizi alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingLiveSales.value = false
+            }
+        }
+    }
+
+    fun fetchLiveMarketAnalytics(
+        model: String = "ALL",
+        region: String = "Tüm Türkiye",
+        months: Int = 6
+    ) {
+        viewModelScope.launch {
+            _isLoadingLiveMarket.value = true
+            try {
+                val res = api.getLiveMarketAnalytics(model = model, region = region, months = months)
+                if (res.success && res.data != null) {
+                    _liveMarketAnalytics.value = res.data
+                    _errorMessage.value = null
+                } else {
+                    _errorMessage.value = res.message ?: "Piyasa analizi alınamadı."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingLiveMarket.value = false
             }
         }
     }

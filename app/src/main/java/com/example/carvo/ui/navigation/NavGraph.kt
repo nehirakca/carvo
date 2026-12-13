@@ -314,7 +314,12 @@ fun CarvoNavGraph(
                 "CONSULTANT" -> ConsultantPortfolioScreen(
                     viewModel = viewModel,
                     consultantViewModel = consultantViewModel,
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = {
+                        if (!navController.popBackStack()) {
+                            navigateToTab(Screen.Home.route)
+                        }
+                    },
+                    onNavigateTab = navigateToTab,
                     onNavigateToAddListing = { navController.navigate(Screen.AddListing.route) },
                     onNavigateToVehicleDetail = { vehicleId ->
                         navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))

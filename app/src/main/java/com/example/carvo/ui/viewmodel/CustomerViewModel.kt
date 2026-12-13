@@ -10,6 +10,7 @@ import com.example.carvo.data.model.CustomerNotification
 import com.example.carvo.data.model.CustomerDashboardSummary
 import com.example.carvo.data.model.DirectMessageItem
 import com.example.carvo.data.model.FavoriteToggleRequest
+import com.example.carvo.data.model.LiveMarketAnalyticsResponse
 import com.example.carvo.data.model.MessageContactItem
 import com.example.carvo.data.model.MessageThreadSummary
 import com.example.carvo.data.model.SendDirectMessageRequest
@@ -87,6 +88,13 @@ class CustomerViewModel : ViewModel() {
 
     private val _totalUnreadMessages = MutableStateFlow(0)
     val totalUnreadMessages: StateFlow<Int> = _totalUnreadMessages.asStateFlow()
+
+    // 8. Canlı Veritabanı Piyasa Analizi
+    private val _liveMarketAnalytics = MutableStateFlow<LiveMarketAnalyticsResponse?>(null)
+    val liveMarketAnalytics: StateFlow<LiveMarketAnalyticsResponse?> = _liveMarketAnalytics.asStateFlow()
+
+    private val _isLoadingLiveMarket = MutableStateFlow(false)
+    val isLoadingLiveMarket: StateFlow<Boolean> = _isLoadingLiveMarket.asStateFlow()
 
     private val _isLoadingThreads = MutableStateFlow(false)
     val isLoadingThreads: StateFlow<Boolean> = _isLoadingThreads.asStateFlow()
@@ -370,6 +378,27 @@ class CustomerViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun fetchLiveMarketAnalytics(
+        model: String = "ALL",
+        region: String = "Tüm Türkiye",
+        months: Int = 6
+    ) {
+        viewModelScope.launch {
+            _isLoadingLiveMarket.value = true
+            try {
+                val res = api.getLiveMarketAnalytics(model = model, region = region, months = months)
+                if (res.success && res.data != null) {
+                    _liveMarketAnalytics.value = res.data
+                    _errorMessage.value = null
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = extractError(e)
+            } finally {
+                _isLoadingLiveMarket.value = false
             }
         }
     }

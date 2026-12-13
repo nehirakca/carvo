@@ -57,19 +57,12 @@ fun ConsultantNotificationsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Bildirimler",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = if (unreadCount > 0) "$unreadCount okunmamış danışman bildirimi" else "Tüm bildirimler güncel",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        text = "Bildirimler",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

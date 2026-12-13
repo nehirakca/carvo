@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -41,6 +42,7 @@ import kotlinx.coroutines.delay
  * Hem CUSTOMER hem CONSULTANT rollerinde alt bardaki "Mesajlarım" sekmesinden çalışır.
  * Dosya Sahibi: Nehir Akca (feat/customer-panel)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesScreen(
     userRole: String,
@@ -199,41 +201,41 @@ fun MessagesScreen(
         Scaffold(
             containerColor = CarvoBackground,
             topBar = {
-                CustomerCurvedHeader(
-                    title = "Mesajlarım",
-                    subtitle = if (isConsultant) "Müşteri & Danışman Mesajları" else "Carvo Satış Danışmanları",
-                    titleColor = CarvoGoldAccent,
-                    onNavigateBack = onNavigateBack,
-                    trailingContent = {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = CarvoGoldAccent,
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { showNewChatDialog = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Yeni Sohbet",
-                                    tint = CarvoNavyDark,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "Yeni",
-                                    color = CarvoNavyDark,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 11.5.sp
-                                )
-                            }
-                        }
-                    }
-                )
+                if (isConsultant) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = "Mesajlarım",
+                                color = CarvoCardSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
+                    )
+                } else {
+                    CustomerCurvedHeader(
+                        title = "Mesajlarım",
+                        subtitle = "Carvo Satış Danışmanları",
+                        titleColor = CarvoGoldAccent,
+                        onNavigateBack = onNavigateBack
+                    )
+                }
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = { showNewChatDialog = true },
+                    containerColor = CarvoGoldAccent,
+                    contentColor = CarvoNavyDark,
+                    shape = CircleShape,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddComment,
+                        contentDescription = "Yeni Mesaj",
+                        modifier = Modifier.size(25.dp)
+                    )
+                }
             },
             bottomBar = {
                 if (isConsultant) {
@@ -401,7 +403,7 @@ fun MessagesScreen(
                                 )
                             }
 
-                            item { Spacer(modifier = Modifier.height(10.dp)) }
+                            item { Spacer(modifier = Modifier.height(76.dp)) }
                         }
                     }
                 }
@@ -428,15 +430,54 @@ fun MessagesScreen(
         Scaffold(
             containerColor = CarvoBackground,
             topBar = {
-                CustomerCurvedHeader(
-                    title = currentPeer.fullName,
-                    subtitle = "${roleDisplayLabel(currentPeer.role)} • Carvo Mesajlaşma",
-                    titleColor = CarvoGoldAccent,
-                    onNavigateBack = {
-                        selectedPeer = null
-                        customerViewModel.fetchMessageThreads()
-                    }
-                )
+                if (isConsultant) {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text(
+                                    text = currentPeer.fullName,
+                                    color = CarvoCardSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${roleDisplayLabel(currentPeer.role)} • Carvo Mesajlaşma",
+                                    color = CarvoGoldLight,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    selectedPeer = null
+                                    customerViewModel.fetchMessageThreads()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Geri",
+                                    tint = CarvoCardSurface
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
+                    )
+                } else {
+                    CustomerCurvedHeader(
+                        title = currentPeer.fullName,
+                        subtitle = "${roleDisplayLabel(currentPeer.role)} • Carvo Mesajlaşma",
+                        titleColor = CarvoGoldAccent,
+                        onNavigateBack = {
+                            selectedPeer = null
+                            customerViewModel.fetchMessageThreads()
+                        }
+                    )
+                }
             }
         ) { innerPadding ->
             Column(

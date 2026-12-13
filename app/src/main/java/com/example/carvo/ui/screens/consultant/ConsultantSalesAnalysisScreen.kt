@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,37 +25,30 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.carvo.data.model.LiveSalesBranchOption
+import com.example.carvo.data.model.LiveSalesMonthOption
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
-import kotlin.math.roundToInt
 
 private data class BrandSlice(
     val brand: String,
+    val count: Int,
     val percent: Int,
     val color: Color
 )
 
-private data class BranchSalesProfile(
-    val code: String,
-    val label: String,
-    val shareFactor: Double,
-    val growthLabel: String,
-    val peakNote: String,
-    val goldBars: List<Float>,
-    val navyBars: List<Float>,
-    val aiHighlight: String
-)
-
 /**
- * Satış Danışmanı (CONSULTANT) Satış Analizi Ekranı — Görsel Mockup Uyumlu
- * Şube Seçici + Aylık Satış Trendi (Çift Sütun + Çizgi Grafik) & En Çok Satan Markalar (Halka Grafik)
+ * Satış Danışmanı (CONSULTANT) Satış Analizi Ekranı — %100 Veritabanı Kaynaklı Dinamik Grafikler
+ * GET /api/consultant/analytics/sales?branch=...&month=...
  * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsultantSalesAnalysisScreen(
     viewModel: CarvoViewModel,
@@ -62,115 +56,52 @@ fun ConsultantSalesAnalysisScreen(
     onNavigateBack: () -> Unit,
     onNavigateTab: (String) -> Unit
 ) {
-    val sales by viewModel.salesAnalytics.collectAsState()
+    val liveSales by consultantViewModel.liveSalesAnalytics.collectAsState()
+    val isLoading by consultantViewModel.isLoadingLiveSales.collectAsState()
     val notifications by consultantViewModel.notifications.collectAsState()
     val unreadCount = notifications.count { !it.isRead }
 
-    var selectedMonth by remember { mutableStateOf("Ekim 2026") }
+    var selectedBranchCode by remember { mutableStateOf("ALL") }
+    var selectedMonthKey by remember { mutableStateOf("ALL") }
     var showMonthDropdown by remember { mutableStateOf(false) }
+    var showBranchDropdown by remember { mutableStateOf(false) }
 
-    val branches = remember {
-        listOf(
-            BranchSalesProfile(
-                code = "ALL",
-                label = "Tüm Şubeler",
-                shareFactor = 1.0,
-                growthLabel = "Geçen aya göre ↗ %12,5",
-                peakNote = "En Yüksek: 22 Adet (Eylül)",
-                goldBars = listOf(0.35f, 0.62f, 0.48f, 0.78f, 0.94f, 0.76f),
-                navyBars = listOf(0.40f, 0.56f, 0.52f, 0.66f, 1.00f, 0.68f),
-                aiHighlight = "SUV segmentindeki araçlar toplam satışın %55'ini oluşturarak en çok tercih edilen kategori oldu."
-            ),
-            BranchSalesProfile(
-                code = "CRV-MERKEZ-01",
-                label = "Merkez Şube",
-                shareFactor = 0.34,
-                growthLabel = "Geçen aya göre ↗ %15,2",
-                peakNote = "En Yüksek: 9 Adet (Eylül)",
-                goldBars = listOf(0.42f, 0.66f, 0.54f, 0.80f, 0.96f, 0.82f),
-                navyBars = listOf(0.46f, 0.60f, 0.58f, 0.72f, 1.00f, 0.74f),
-                aiHighlight = "Merkez Şube'de premium sedan ve SUV satışları hedeflerin %15 üzerinde gerçekleşti."
-            ),
-            BranchSalesProfile(
-                code = "CRV-MASLAK-02",
-                label = "Maslak Şube",
-                shareFactor = 0.28,
-                growthLabel = "Geçen aya göre ↗ %11,8",
-                peakNote = "En Yüksek: 7 Adet (Eylül)",
-                goldBars = listOf(0.30f, 0.58f, 0.50f, 0.74f, 0.90f, 0.72f),
-                navyBars = listOf(0.36f, 0.52f, 0.48f, 0.68f, 0.94f, 0.66f),
-                aiHighlight = "Maslak Şube'de otomatik vites ve düşük km araçlarda hızlı satış devir hızı öne çıktı."
-            ),
-            BranchSalesProfile(
-                code = "CRV-KADIKOY-03",
-                label = "Kadıköy Şube",
-                shareFactor = 0.16,
-                growthLabel = "Geçen aya göre ↗ %9,4",
-                peakNote = "En Yüksek: 5 Adet (Ağustos)",
-                goldBars = listOf(0.38f, 0.54f, 0.60f, 0.84f, 0.76f, 0.68f),
-                navyBars = listOf(0.40f, 0.50f, 0.56f, 0.88f, 0.72f, 0.64f),
-                aiHighlight = "Kadıköy Şube'de kompakt hatchback ve hibrit araç talebi geçen aya göre belirgin arttı."
-            ),
-            BranchSalesProfile(
-                code = "CRV-ANKARA-04",
-                label = "Ankara Şube",
-                shareFactor = 0.12,
-                growthLabel = "Geçen aya göre ↗ %8,1",
-                peakNote = "En Yüksek: 4 Adet (Eylül)",
-                goldBars = listOf(0.28f, 0.48f, 0.44f, 0.66f, 0.82f, 0.62f),
-                navyBars = listOf(0.32f, 0.44f, 0.46f, 0.60f, 0.86f, 0.58f),
-                aiHighlight = "Ankara Şube'de dizel ve aile sedanı segmentinde kurumsal filo talepleri ağırlıktaydı."
-            ),
-            BranchSalesProfile(
-                code = "CRV-IZMIR-05",
-                label = "İzmir Şube",
-                shareFactor = 0.10,
-                growthLabel = "Geçen aya göre ↗ %10,6",
-                peakNote = "En Yüksek: 4 Adet (Ekim)",
-                goldBars = listOf(0.30f, 0.46f, 0.52f, 0.64f, 0.74f, 0.86f),
-                navyBars = listOf(0.34f, 0.42f, 0.50f, 0.62f, 0.70f, 0.90f),
-                aiHighlight = "İzmir Şube'de bireysel nakit ve takaslı SUV alımlarında istikrarlı büyüme gözlendi."
-            )
+    LaunchedEffect(selectedBranchCode, selectedMonthKey) {
+        consultantViewModel.fetchLiveSalesAnalytics(
+            branch = selectedBranchCode,
+            month = selectedMonthKey
         )
     }
 
-    var selectedBranchIndex by remember { mutableStateOf(0) }
-    var showBranchDropdown by remember { mutableStateOf(false) }
+    val branchOptions = liveSales?.availableBranches?.takeIf { it.isNotEmpty() }
+        ?: listOf(LiveSalesBranchOption("ALL", "Tüm Şubeler"))
+    val monthOptions = liveSales?.availableMonths?.takeIf { it.isNotEmpty() }
+        ?: listOf(LiveSalesMonthOption("ALL", "Tüm Dönemler"))
 
-    val monthsList = listOf("Ekim 2026", "Eylül 2026", "Ağustos 2026", "Temmuz 2026")
-    val activeBranch = branches[selectedBranchIndex]
+    val activeBranchLabel = branchOptions.find { it.code == selectedBranchCode }?.label
+        ?: liveSales?.selectedBranchLabel
+        ?: "Tüm Şubeler"
+    val activeMonthLabel = monthOptions.find { it.key == selectedMonthKey }?.label
+        ?: liveSales?.selectedMonthLabel
+        ?: "Tüm Dönemler"
 
-    LaunchedEffect(Unit) {
-        viewModel.fetchSalesAnalytics()
-    }
+    val displayedSalesCount = liveSales?.totalSalesCount ?: 0
+    val displayedTurnover = liveSales?.totalRevenue ?: 0.0
+    val trendPoints = liveSales?.monthlyTrend.orEmpty()
 
-    val baseSalesCount = sales?.monthlySalesCount ?: 18
-    val baseTurnover = sales?.monthlyTurnover ?: 32450000.0
-    val displayedSalesCount = maxOf(1, (baseSalesCount * activeBranch.shareFactor).roundToInt())
-    val displayedTurnover = baseTurnover * activeBranch.shareFactor
-
-    val brandSlices = remember(sales) {
+    val brandSlices = remember(liveSales?.topBrands) {
         val palette = listOf(
             CarvoGoldAccent,
             CarvoNavyDark,
             Color(0xFF1D6FA5),
             Color(0xFF94A3B8)
         )
-        val fromApi = sales?.topSellingBrands.orEmpty()
-        if (fromApi.size >= 2) {
-            val mapped = fromApi.take(3).mapIndexed { idx, stat ->
-                BrandSlice(stat.brand, stat.sharePercent.coerceAtLeast(5), palette[idx % palette.size])
-            }
-            val used = mapped.sumOf { it.percent }
-            if (used < 100) {
-                mapped + BrandSlice("Diğer", 100 - used, palette[3])
-            } else mapped
-        } else {
-            listOf(
-                BrandSlice("Volkswagen", 35, palette[0]),
-                BrandSlice("Peugeot", 25, palette[1]),
-                BrandSlice("Renault", 20, palette[2]),
-                BrandSlice("Diğer", 20, palette[3])
+        liveSales?.topBrands.orEmpty().mapIndexed { idx, stat ->
+            BrandSlice(
+                brand = stat.brand,
+                count = stat.count,
+                percent = stat.sharePercent,
+                color = palette[idx % palette.size]
             )
         }
     }
@@ -178,10 +109,25 @@ fun ConsultantSalesAnalysisScreen(
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
-            ConsultantCurvedHeader(
-                title = "Satış Analizi",
-                titleColor = CarvoGoldAccent,
-                onNavigateBack = onNavigateBack
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Satış Analizi",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Geri",
+                            tint = CarvoCardSurface
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         },
         bottomBar = {
@@ -201,20 +147,33 @@ fun ConsultantSalesAnalysisScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. SATIŞ PERFORMANSI BAŞLIK & AY + ŞUBE SEÇİCİLER
-            Text(
-                text = "Satış Performansı",
-                color = CarvoNavyPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
+            // 1. SATIŞ PERFORMANSI BAŞLIK & AY + ŞUBE SEÇİCİLER (VERİTABANINDAN DİNAMİK)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Satış Performansı",
+                    color = CarvoNavyPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = CarvoGoldAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Ay Seçici Dropdown
+                // Ay Seçici Dropdown (Veritabanındaki gerçek dönemler)
                 Box(modifier = Modifier.weight(1f)) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -230,12 +189,13 @@ fun ConsultantSalesAnalysisScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = selectedMonth,
+                                text = activeMonthLabel,
                                 color = CarvoNavyPrimary,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = CarvoTextSecondary, modifier = Modifier.size(18.dp))
                         }
@@ -245,11 +205,18 @@ fun ConsultantSalesAnalysisScreen(
                         expanded = showMonthDropdown,
                         onDismissRequest = { showMonthDropdown = false }
                     ) {
-                        monthsList.forEach { m ->
+                        monthOptions.forEach { m ->
                             DropdownMenuItem(
-                                text = { Text(m, fontSize = 13.sp) },
+                                text = {
+                                    Text(
+                                        text = m.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (m.key == selectedMonthKey) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (m.key == selectedMonthKey) CarvoNavyPrimary else CarvoTextPrimary
+                                    )
+                                },
                                 onClick = {
-                                    selectedMonth = m
+                                    selectedMonthKey = m.key
                                     showMonthDropdown = false
                                 }
                             )
@@ -257,7 +224,7 @@ fun ConsultantSalesAnalysisScreen(
                     }
                 }
 
-                // Şube Seçici Dropdown (Tüm Şubeler, Merkez, Maslak, Kadıköy, Ankara, İzmir)
+                // Şube Seçici Dropdown (Veritabanındaki gerçek şubeler)
                 Box(modifier = Modifier.weight(1.15f)) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -284,7 +251,7 @@ fun ConsultantSalesAnalysisScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = activeBranch.label,
+                                    text = activeBranchLabel,
                                     color = CarvoNavyPrimary,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -300,20 +267,18 @@ fun ConsultantSalesAnalysisScreen(
                         expanded = showBranchDropdown,
                         onDismissRequest = { showBranchDropdown = false }
                     ) {
-                        branches.forEachIndexed { idx, branch ->
+                        branchOptions.forEach { branch ->
                             DropdownMenuItem(
                                 text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = branch.label,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (idx == selectedBranchIndex) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (idx == selectedBranchIndex) CarvoNavyPrimary else CarvoTextPrimary
-                                        )
-                                    }
+                                    Text(
+                                        text = branch.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (branch.code == selectedBranchCode) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (branch.code == selectedBranchCode) CarvoNavyPrimary else CarvoTextPrimary
+                                    )
                                 },
                                 onClick = {
-                                    selectedBranchIndex = idx
+                                    selectedBranchCode = branch.code
                                     showBranchDropdown = false
                                 }
                             )
@@ -322,7 +287,7 @@ fun ConsultantSalesAnalysisScreen(
                 }
             }
 
-            // 2. TOPLAM SATIŞ & TOPLAM GELİR KARTLARI
+            // 2. TOPLAM SATIŞ & TOPLAM GELİR KARTLARI (GERÇEK DB TOPLAMLARI)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -345,10 +310,12 @@ fun ConsultantSalesAnalysisScreen(
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = activeBranch.growthLabel,
-                            color = CarvoSuccessGreen,
+                            text = liveSales?.growthLabel?.ifBlank { "Canlı veri" } ?: "Yükleniyor...",
+                            color = if (liveSales?.growthPositive != false) CarvoSuccessGreen else Color(0xFFC62828),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -366,22 +333,27 @@ fun ConsultantSalesAnalysisScreen(
                         Text(
                             text = formatTryCurrency(displayedTurnover),
                             color = CarvoNavyPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(3.dp))
+                        val margin = liveSales?.profitMarginPct ?: 0.0
+                        val days = liveSales?.avgDaysToSell ?: 0.0
                         Text(
-                            text = "↗ Geçen aya göre artış",
+                            text = if (displayedSalesCount > 0) "Ort. Kâr %$margin • ${days.toInt()} gün" else "Satış bekleniyor",
                             color = CarvoSuccessGreen,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            // 3. AYLIK SATIŞ TRENDİ (ÇİFT SÜTUN + TREND ÇİZGİSİ)
+            // 3. AYLIK SATIŞ TRENDİ (GERÇEK 6 AYLIK ADET & CİRO GRAFİĞİ)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
@@ -402,42 +374,94 @@ fun ConsultantSalesAnalysisScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = activeBranch.peakNote,
+                            text = liveSales?.peakLabel?.ifBlank { "" } ?: "",
                             color = CarvoTextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    MonthlyDualBarTrendChart(
-                        goldValues = activeBranch.goldBars,
-                        navyValues = activeBranch.navyBars,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(145.dp)
-                    )
-
                     Spacer(modifier = Modifier.height(6.dp))
 
+                    // Küçük lejant: Altın = Adet, Lacivert = Ciro
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf("May", "Haz", "Tem", "Ağu", "Eyl", "Eki").forEach { m ->
-                            Text(
-                                text = m,
-                                color = CarvoTextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(CarvoGoldAccent)
                             )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Satış Adedi", color = CarvoTextSecondary, fontSize = 10.5.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(CarvoNavyDark)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Ciro (TL)", color = CarvoTextSecondary, fontSize = 10.5.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (trendPoints.isEmpty() || trendPoints.all { it.salesCount == 0 }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Seçili şube için son 6 ayda satış kaydı bulunmuyor.",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        MonthlyDualBarTrendChart(
+                            goldValues = trendPoints.map { it.barCountRatio },
+                            navyValues = trendPoints.map { it.barRevenueRatio },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(145.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            trendPoints.forEach { pt ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = pt.month,
+                                        color = CarvoNavyPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${pt.salesCount}",
+                                        color = CarvoTextSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 4. EN ÇOK SATAN MARKALAR (DONUT GRAFİK)
+            // 4. EN ÇOK SATAN MARKALAR (GERÇEK DONUT GRAFİK)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
@@ -454,40 +478,58 @@ fun ConsultantSalesAnalysisScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        BrandDonutChart(
-                            slices = brandSlices,
-                            modifier = Modifier.size(134.dp)
-                        )
+                    if (brandSlices.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Bu şube ve dönem için satılan marka verisi bulunmuyor.",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            BrandDonutChart(
+                                slices = brandSlices,
+                                modifier = Modifier.size(134.dp)
+                            )
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
 
-                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            brandSlices.forEach { slice ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(13.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(slice.color)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "%${slice.percent}",
-                                        color = CarvoNavyPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = slice.brand,
-                                        color = CarvoTextPrimary,
-                                        fontSize = 12.5.sp
-                                    )
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                brandSlices.forEach { slice ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(13.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(slice.color)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "%${slice.percent}",
+                                            color = CarvoNavyPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "${slice.brand} (${slice.count})",
+                                            color = CarvoTextPrimary,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -495,7 +537,7 @@ fun ConsultantSalesAnalysisScreen(
                 }
             }
 
-            // 5. YAPAY ZEKA ANALİZ NOTU
+            // 5. YAPAY ZEKA ANALİZ NOTU (CANLI VERİTABANI ÖZETİ)
             Text(
                 text = "Yapay Zeka Analiz Notu",
                 color = CarvoNavyPrimary,
@@ -528,7 +570,8 @@ fun ConsultantSalesAnalysisScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "$selectedMonth — ${activeBranch.label}: ${activeBranch.aiHighlight}",
+                        text = liveSales?.aiNote?.ifBlank { "Veritabanı analiz ediliyor..." }
+                            ?: "Veritabanı analiz ediliyor...",
                         color = CarvoNavyPrimary,
                         fontSize = 12.sp,
                         lineHeight = 16.5.sp
@@ -563,17 +606,19 @@ private fun MonthlyDualBarTrendChart(
 
         for (i in 0 until count) {
             val centerX = slotW * i + slotW / 2f
-            val gH = usableH * goldValues[i].coerceIn(0.05f, 1f)
-            val nH = usableH * navyValues[i].coerceIn(0.05f, 1f)
+            val gRaw = goldValues[i]
+            val nRaw = navyValues[i]
+            val gH = if (gRaw <= 0f) 4.dp.toPx() else usableH * gRaw.coerceIn(0.08f, 1f)
+            val nH = if (nRaw <= 0f) 4.dp.toPx() else usableH * nRaw.coerceIn(0.08f, 1f)
 
             drawRoundRect(
-                color = CarvoGoldAccent,
+                color = if (gRaw <= 0f) CarvoGoldAccent.copy(alpha = 0.25f) else CarvoGoldAccent,
                 topLeft = Offset(centerX - barW - gap / 2f, h - gH),
                 size = Size(barW, gH),
                 cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
             )
             drawRoundRect(
-                color = CarvoNavyDark,
+                color = if (nRaw <= 0f) CarvoNavyDark.copy(alpha = 0.2f) else CarvoNavyDark,
                 topLeft = Offset(centerX + gap / 2f, h - nH),
                 size = Size(barW, nH),
                 cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -635,7 +680,7 @@ private fun BrandDonutChart(
                 drawArc(
                     color = slice.color,
                     startAngle = startAngle,
-                    sweepAngle = (sweep - 2f).coerceAtLeast(1f),
+                    sweepAngle = (sweep - if (slices.size > 1) 2f else 0f).coerceAtLeast(1f),
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,
@@ -646,15 +691,17 @@ private fun BrandDonutChart(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "%${slices.firstOrNull()?.percent ?: 35}",
+                text = "%${slices.firstOrNull()?.percent ?: 0}",
                 color = CarvoNavyPrimary,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp
             )
             Text(
-                text = slices.firstOrNull()?.brand ?: "Carvo",
+                text = slices.firstOrNull()?.brand ?: "-",
                 color = CarvoTextSecondary,
-                fontSize = 10.sp
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

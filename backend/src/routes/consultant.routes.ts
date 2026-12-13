@@ -1,4 +1,7 @@
-import { Router, Response } from 'express';
+import express, { Router, Response } from 'express';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
 import prisma from '../prisma';
 import { authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
@@ -7,6 +10,10 @@ import {
   streamConsultantCustomersExcel,
   streamConsultantVehiclesExcel,
 } from '../utils/archiveExporter';
+import {
+  computeLiveMarketAnalytics,
+  computeLiveSalesAnalytics,
+} from '../utils/liveAnalytics';
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Modülü Rotaları — /api/consultant/*
@@ -15,6 +22,20 @@ import {
  * Tüm endpoint'ler JWT içindeki req.user.id ile tam KVKK veri izolasyonu sağlar.
  */
 const router = Router();
+
+let toursTableReady = false;
+async function ensureTours360Table(): Promise<void> {
+  if (toursTableReady) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS vehicle_tours_360 (
+      vehicle_id TEXT PRIMARY KEY,
+      exterior_video_url TEXT,
+      interior_video_url TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+  toursTableReady = true;
+}
 
 router.use(authenticateToken, requireRoles(['CONSULTANT', 'ADMIN']));
 
@@ -252,6 +273,26 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       },
     });
 
+    // 360° İç & Dış Video Turu URL'leri varsa SQLite'a kaydet
+    const tourExteriorUrl = body.tour_360_exterior_url
+      ? String(body.tour_360_exterior_url).trim()
+      : null;
+    const tourInteriorUrl = body.tour_360_interior_url
+      ? String(body.tour_360_interior_url).trim()
+      : null;
+
+    if (tourExteriorUrl || tourInteriorUrl) {
+      await ensureTours360Table();
+      await prisma.$executeRawUnsafe(
+        `INSERT OR REPLACE INTO vehicle_tours_360 (vehicle_id, exterior_video_url, interior_video_url, created_at)
+         VALUES (?, ?, ?, ?)`,
+        created.id,
+        tourExteriorUrl,
+        tourInteriorUrl,
+        new Date().toISOString()
+      );
+    }
+
     // Tüm ADMIN kullanıcılarına "Yeni İlan Onayı Bekliyor" bildirimi ekle
     const admins = await prisma.user.findMany({
       where: { role: 'ADMIN' },
@@ -298,17 +339,194 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
   }
 });
 
+// 2.1 PATCH /api/consultant/vehicles/:id
+// Danışmanın yalnızca kendi sorumlu olduğu ilanı (Admin tüm ilanları) düzenlemesini sağlar.
+router.patch('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.role;
+    const { id } = req.params;
+    const body = req.body || {};
+
+    const existing = await prisma.vehicle.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, 'Düzenlenecek araç bulunamadı.', 404);
+    }
+
+    if (role === 'CONSULTANT' && existing.consultant_id && existing.consultant_id !== userId) {
+      return sendError(res, 'Yalnızca kendi sorumlu olduğunuz araç ilanlarını düzenleyebilirsiniz.', 403);
+    }
+
+    const updateData: any = {};
+
+    if (body.plate !== undefined && String(body.plate).trim().length > 0) {
+      const nextPlate = String(body.plate).trim().toUpperCase();
+      if (nextPlate !== existing.plate) {
+        const dup = await prisma.vehicle.findUnique({ where: { plate: nextPlate } });
+        if (dup && dup.id !== id) {
+          return sendError(res, `${nextPlate} plakalı başka bir araç sistemde zaten kayıtlı.`, 409);
+        }
+        updateData.plate = nextPlate;
+      }
+    }
+    if (body.brand !== undefined && String(body.brand).trim()) {
+      updateData.brand = String(body.brand).trim();
+    }
+    if (body.series_model !== undefined && String(body.series_model).trim()) {
+      updateData.series_model = String(body.series_model).trim();
+    }
+    if (body.year !== undefined) {
+      const parsedYear = parseInt(String(body.year), 10);
+      if (!Number.isNaN(parsedYear) && parsedYear >= 1950 && parsedYear <= 2030) {
+        updateData.year = parsedYear;
+      }
+    }
+    if (body.km !== undefined) {
+      const parsedKm = parseInt(String(body.km), 10);
+      if (!Number.isNaN(parsedKm) && parsedKm >= 0) {
+        updateData.km = parsedKm;
+      }
+    }
+    if (body.price !== undefined) {
+      const parsedPrice = parseFloat(String(body.price));
+      if (!Number.isNaN(parsedPrice) && parsedPrice > 0) {
+        updateData.price = parsedPrice;
+      }
+    }
+    if (body.fuel_type !== undefined && String(body.fuel_type).trim()) {
+      updateData.fuel_type = String(body.fuel_type).trim();
+    }
+    if (body.transmission !== undefined && String(body.transmission).trim()) {
+      updateData.transmission = String(body.transmission).trim();
+    }
+    if (body.body_type !== undefined) {
+      updateData.body_type = body.body_type ? String(body.body_type).trim() : null;
+    }
+    if (body.color !== undefined) {
+      updateData.color = body.color ? String(body.color).trim() : null;
+    }
+    if (body.damage_status !== undefined) {
+      updateData.damage_status = body.damage_status ? String(body.damage_status).trim() : null;
+    }
+    if (body.tramer_amount !== undefined) {
+      const parsedTramer = parseFloat(String(body.tramer_amount));
+      if (!Number.isNaN(parsedTramer) && parsedTramer >= 0) {
+        updateData.tramer_amount = parsedTramer;
+      }
+    }
+    if (body.inspection_valid_until !== undefined) {
+      updateData.inspection_valid_until = body.inspection_valid_until
+        ? String(body.inspection_valid_until).trim()
+        : null;
+    }
+    if (body.mechanic_notes !== undefined) {
+      updateData.mechanic_notes = body.mechanic_notes ? String(body.mechanic_notes).trim() : null;
+    }
+    if (body.location_city !== undefined && String(body.location_city).trim()) {
+      updateData.location_city = String(body.location_city).trim();
+    }
+    if (body.location_district !== undefined && String(body.location_district).trim()) {
+      updateData.location_district = String(body.location_district).trim();
+    }
+    if (updateData.location_city || updateData.location_district) {
+      const cityVal = updateData.location_city || existing.location_city || 'İstanbul';
+      const distVal = updateData.location_district || existing.location_district || 'Maslak';
+      updateData.city_district = `${cityVal}/${distVal}`;
+    }
+    if (body.location_address !== undefined) {
+      updateData.location_address = body.location_address ? String(body.location_address).trim() : null;
+    }
+    if (body.status !== undefined && String(body.status).trim()) {
+      const normalizedStatus = normalizeStatusQuery(String(body.status));
+      const allowedStatuses = ['PENDING_APPROVAL', 'PREPARATION', 'ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED'];
+      if (normalizedStatus && allowedStatuses.includes(normalizedStatus)) {
+        updateData.status = normalizedStatus;
+        if (normalizedStatus === 'SOLD') {
+          updateData.sold_at = existing.sold_at ?? new Date();
+          updateData.sold_price = updateData.price ?? existing.sold_price ?? existing.price;
+        } else {
+          updateData.sold_at = null;
+        }
+      }
+    }
+
+    const updated = await prisma.vehicle.update({
+      where: { id },
+      data: updateData,
+      include: {
+        expenses: true,
+        consultant: { select: { id: true, full_name: true, phone: true } },
+        approver: { select: { id: true, full_name: true } },
+      },
+    });
+
+    return sendSuccess(
+      res,
+      mapVehicleWithLocationAliases(updated, false),
+      'İlan bilgileri güncellendi'
+    );
+  } catch (error: any) {
+    console.error('Consultant update vehicle error:', error);
+    return sendError(res, 'İlan güncellenemedi: ' + error.message, 500);
+  }
+});
+
+// 2.2 DELETE /api/consultant/vehicles/:id
+// Danışmanın yalnızca kendi sorumlu olduğu ilanı (Admin tüm ilanları) kalıcı olarak siler.
+router.delete('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.role;
+    const { id } = req.params;
+
+    const existing = await prisma.vehicle.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, 'Silinecek ilan bulunamadı.', 404);
+    }
+
+    if (role === 'CONSULTANT' && existing.consultant_id && existing.consultant_id !== userId) {
+      return sendError(res, 'Yalnızca kendi sorumlu olduğunuz araç ilanlarını silebilirsiniz.', 403);
+    }
+
+    // İlişkili 360° video turu kaydı varsa temizle
+    try {
+      await ensureTours360Table();
+      await prisma.$executeRawUnsafe(`DELETE FROM vehicle_tours_360 WHERE vehicle_id = ?`, id);
+    } catch {
+      // Tablo henüz yoksa görmezden gel
+    }
+
+    await prisma.vehicle.delete({ where: { id } });
+
+    return sendSuccess(
+      res,
+      { deleted: true, id },
+      `${existing.brand} ${existing.series_model} (${existing.plate}) ilanı silindi`
+    );
+  } catch (error: any) {
+    console.error('Consultant delete vehicle error:', error);
+    return sendError(res, 'İlan silinemedi: ' + error.message, 500);
+  }
+});
+
 // 3. GET /api/consultant/customers
-// Yalnızca consultant_id === req.user.id olan aktif müşterileri listeler (KVKK izolasyonu).
+// Yalnızca consultant_id === req.user.id olan müşterileri listeler (KVKK izolasyonu).
+// ?archived=all -> hem aktif hem arşiv, ?archived=true -> yalnızca arşiv, varsayılan -> aktif
 router.get('/customers', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const consultantId = req.user!.id;
-    const { search, customer_type, lead_status } = req.query;
+    const { search, customer_type, lead_status, archived } = req.query;
 
     const whereClause: any = {
       consultant_id: consultantId,
-      is_archived: false,
     };
+
+    const archivedMode = typeof archived === 'string' ? archived.trim().toLowerCase() : 'false';
+    if (archivedMode === 'true') {
+      whereClause.is_archived = true;
+    } else if (archivedMode !== 'all') {
+      whereClause.is_archived = false;
+    }
 
     if (customer_type && typeof customer_type === 'string' && customer_type !== 'ALL') {
       whereClause.customer_type = customer_type;
@@ -433,10 +651,25 @@ router.patch('/customers/:id', async (req: AuthenticatedRequest, res: Response) 
 
     const { lead_status, notes, is_archived, customer_type } = req.body || {};
     const updateData: any = { last_contact_at: new Date() };
-    if (lead_status) updateData.lead_status = String(lead_status).toUpperCase();
+    const nextLeadStatus = lead_status ? String(lead_status).trim().toUpperCase() : null;
+    if (nextLeadStatus) updateData.lead_status = nextLeadStatus;
     if (customer_type) updateData.customer_type = String(customer_type).toUpperCase();
     if (notes !== undefined) updateData.notes = notes ? String(notes).trim() : null;
     if (typeof is_archived === 'boolean') updateData.is_archived = is_archived;
+
+    // Satış tamamlandığında müşteri otomatik olarak Arşiv sekmesine taşınır;
+    // aktif aşamaya geri alınırsa arşivden çıkarılır.
+    let autoArchivedNote = '';
+    if (nextLeadStatus === 'CLOSED' || nextLeadStatus === 'CLOSED_WON') {
+      updateData.is_archived = true;
+      autoArchivedNote = ' (Arşiv sekmesine taşındı)';
+    } else if (
+      nextLeadStatus &&
+      ['POTENTIAL', 'CREDIT_STAGE', 'NEGOTIATION', 'DEPOSIT_PAID'].includes(nextLeadStatus) &&
+      typeof is_archived !== 'boolean'
+    ) {
+      updateData.is_archived = false;
+    }
 
     const updated = await prisma.customer.update({
       where: { id },
@@ -449,9 +682,86 @@ router.patch('/customers/:id', async (req: AuthenticatedRequest, res: Response) 
       },
     });
 
-    return sendSuccess(res, updated, 'Müşteri kaydı güncellendi');
+    // Müşterinin ilgilendiği araç varsa aşama değişimini eş zamanlı olarak ilana yansıt
+    let syncedVehicleNote = '';
+    if (nextLeadStatus && existing.interested_vehicle_id) {
+      const linkedVehicle = await prisma.vehicle.findUnique({
+        where: { id: existing.interested_vehicle_id },
+      });
+
+      if (linkedVehicle) {
+        if (nextLeadStatus === 'DEPOSIT_PAID') {
+          await prisma.vehicle.update({
+            where: { id: linkedVehicle.id },
+            data: {
+              status: 'RESERVED',
+              buyer_name: existing.full_name,
+              buyer_phone: existing.phone,
+              sold_at: null,
+            },
+          });
+          syncedVehicleNote = ` • ${linkedVehicle.plate} ilanı 'Kaporalı' olarak güncellendi`;
+        } else if (nextLeadStatus === 'CLOSED' || nextLeadStatus === 'CLOSED_WON') {
+          await prisma.vehicle.update({
+            where: { id: linkedVehicle.id },
+            data: {
+              status: 'SOLD',
+              sold_at: linkedVehicle.sold_at ?? new Date(),
+              sold_price: linkedVehicle.sold_price ?? linkedVehicle.price,
+              buyer_name: existing.full_name,
+              buyer_phone: existing.phone,
+            },
+          });
+          syncedVehicleNote = ` • ${linkedVehicle.plate} ilanı 'Satıldı' olarak güncellendi`;
+        } else if (
+          (nextLeadStatus === 'POTENTIAL' || nextLeadStatus === 'CLOSED_LOST') &&
+          (linkedVehicle.status === 'RESERVED' || linkedVehicle.status === 'SOLD')
+        ) {
+          await prisma.vehicle.update({
+            where: { id: linkedVehicle.id },
+            data: {
+              status: 'ACTIVE',
+              sold_at: null,
+            },
+          });
+          syncedVehicleNote = ` • ${linkedVehicle.plate} ilanı tekrar 'Satışta' durumuna alındı`;
+        }
+      }
+    }
+
+    return sendSuccess(res, updated, `Müşteri aşaması güncellendi${autoArchivedNote}${syncedVehicleNote}`);
   } catch (error: any) {
     return sendError(res, 'Müşteri güncellenemedi: ' + error.message, 500);
+  }
+});
+
+// 4.2 DELETE /api/consultant/customers/:id (Sadece danışmanın kendi müşterisi)
+router.delete('/customers/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const consultantId = req.user!.id;
+    const role = req.user!.role;
+    const { id } = req.params;
+
+    const existing = await prisma.customer.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, 'Silinecek müşteri kaydı bulunamadı.', 404);
+    }
+    if (role === 'CONSULTANT' && existing.consultant_id !== consultantId) {
+      return sendError(res, 'Bu müşteri kaydını silme yetkiniz bulunmamaktadır.', 403);
+    }
+
+    // FK hatası olmaması için müşteriye bağlı randevuları temizle
+    await prisma.appointment.deleteMany({ where: { customer_id: id } });
+    await prisma.customer.delete({ where: { id } });
+
+    return sendSuccess(
+      res,
+      { deleted: true, id },
+      `${existing.full_name} müşteri kaydı silindi`
+    );
+  } catch (error: any) {
+    console.error('Consultant delete customer error:', error);
+    return sendError(res, 'Müşteri silinemedi: ' + error.message, 500);
   }
 });
 
@@ -877,5 +1187,82 @@ router.get('/vehicles/export/excel', async (req: AuthenticatedRequest, res: Resp
     }
   }
 });
+
+// 11. GET /api/consultant/analytics/sales?branch=ALL&month=ALL
+// %100 veritabanı kaynaklı dinamik satış analizi (şube, ay, 6 aylık trend ve marka dağılımı)
+router.get('/analytics/sales', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const branch = typeof req.query.branch === 'string' ? req.query.branch : 'ALL';
+    const month = typeof req.query.month === 'string' ? req.query.month : 'ALL';
+    const data = await computeLiveSalesAnalytics(branch, month);
+    return sendSuccess(res, data, 'Veritabanı tabanlı satış analizi hesaplandı');
+  } catch (error: any) {
+    console.error('Live sales analytics error:', error);
+    return sendError(res, 'Satış analizi hesaplanamadı: ' + error.message, 500);
+  }
+});
+
+// 12. GET /api/consultant/analytics/market?model=ALL&region=T%C3%BCm%20T%C3%BCrkiye&months=6
+// %100 veritabanı kaynaklı dinamik piyasa analizi (gerçek modeller, fiyat dağılımı ve trend)
+router.get('/analytics/market', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const model = typeof req.query.model === 'string' ? req.query.model : 'ALL';
+    const region = typeof req.query.region === 'string' ? req.query.region : 'Tüm Türkiye';
+    const months = Number(req.query.months) || 6;
+    const data = await computeLiveMarketAnalytics(model, region, months);
+    return sendSuccess(res, data, 'Veritabanı tabanlı piyasa analizi hesaplandı');
+  } catch (error: any) {
+    console.error('Live market analytics error:', error);
+    return sendError(res, 'Piyasa analizi hesaplanamadı: ' + error.message, 500);
+  }
+});
+
+// 13. POST /api/consultant/upload-video?tour_type=EXTERIOR|INTERIOR
+// 360° İç/Dış Video Turu yükleme (Ham ikili video akışı, 60 MB limit, /uploads/ altına kaydeder)
+router.post(
+  '/upload-video',
+  express.raw({ type: '*/*', limit: '60mb' }),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const tourTypeRaw =
+        typeof req.query.tour_type === 'string' ? req.query.tour_type.trim().toUpperCase() : 'EXTERIOR';
+      const tourType = tourTypeRaw === 'INTERIOR' ? 'INTERIOR' : 'EXTERIOR';
+
+      const buffer = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!buffer || buffer.length === 0) {
+        return sendError(res, 'Yüklenecek video verisi boş.', 400);
+      }
+
+      const contentType = String(req.headers['content-type'] || 'video/mp4').toLowerCase();
+      const ext = contentType.includes('webm')
+        ? 'webm'
+        : contentType.includes('quicktime') || contentType.includes('mov')
+          ? 'mov'
+          : 'mp4';
+
+      const uploadsDir = path.join(process.cwd(), 'uploads');
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+
+      const fileName = `tour360_${tourType.toLowerCase()}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+
+      return sendSuccess(
+        res,
+        {
+          url: `/uploads/${fileName}`,
+          tour_type: tourType,
+          size_bytes: buffer.length,
+        },
+        `360° ${tourType === 'INTERIOR' ? 'İç' : 'Dış'} video turu sunucuya yüklendi`,
+        201
+      );
+    } catch (error: any) {
+      console.error('Upload 360 video error:', error);
+      return sendError(res, 'Video yüklenemedi: ' + error.message, 500);
+    }
+  }
+);
 
 export default router;
