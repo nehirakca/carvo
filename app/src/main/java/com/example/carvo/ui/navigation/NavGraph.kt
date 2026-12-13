@@ -12,9 +12,11 @@ import androidx.navigation.navArgument
 import com.example.carvo.ui.screens.*
 import com.example.carvo.ui.screens.admin.*
 import com.example.carvo.ui.screens.consultant.*
+import com.example.carvo.ui.screens.customer.*
 import com.example.carvo.ui.viewmodel.AdminViewModel
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
+import com.example.carvo.ui.viewmodel.CustomerViewModel
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
@@ -24,8 +26,10 @@ sealed class Screen(val route: String) {
     object Home : Screen("home")
     object Favorites : Screen("favorites")
     object Reports : Screen("reports")
+    object Messages : Screen("messages")
     object Notifications : Screen("notifications")
     object Profile : Screen("profile")
+    object CustomerContracts : Screen("customer_contracts")
 
     // Galeri & Operasyon Ekranları
     object Portfolio : Screen("portfolio")
@@ -62,14 +66,24 @@ fun CarvoNavGraph(
     val userRole = currentUser?.role?.uppercase() ?: "CUSTOMER"
     val adminViewModel: AdminViewModel = composeViewModel()
     val consultantViewModel: ConsultantViewModel = composeViewModel()
+    val customerViewModel: CustomerViewModel = composeViewModel()
 
     val navigateToTab: (String) -> Unit = { tabRoute ->
-        navController.navigate(tabRoute) {
-            popUpTo(Screen.Home.route) {
-                saveState = true
+        if (tabRoute == Screen.Home.route) {
+            val popped = navController.popBackStack(Screen.Home.route, inclusive = false)
+            if (!popped) {
+                navController.navigate(Screen.Home.route) {
+                    launchSingleTop = true
+                }
             }
-            launchSingleTop = true
-            restoreState = true
+        } else {
+            navController.navigate(tabRoute) {
+                popUpTo(Screen.Home.route) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
         }
     }
 
@@ -128,31 +142,48 @@ fun CarvoNavGraph(
                     onNavigateTab = navigateToTab,
                     onLogout = handleLogout
                 )
-                else -> HomeScreen(
+                else -> CustomerHomeScreen(
                     viewModel = viewModel,
+                    customerViewModel = customerViewModel,
                     onNavigate = { route -> navController.navigate(route) },
                     onNavigateTab = navigateToTab,
-                    onLogout = handleLogout
+                    onNavigateToVehicleDetail = { vId ->
+                        navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                    }
                 )
             }
         }
 
         // 1.1 FAVORİLER SEKME EKRANI
         composable(Screen.Favorites.route) {
-            FavoritesScreen(
-                viewModel = viewModel,
-                onNavigateTab = navigateToTab,
-                onNavigateToPortfolio = { navController.navigate(Screen.Portfolio.route) },
-                onNavigateToVehicleDetail = { vId ->
-                    navController.navigate(Screen.VehicleDetail.createRoute(vId))
-                },
-                onNavigateToAppointment = { vId ->
-                    navController.navigate(Screen.CreateAppointment.createRoute(vId))
-                }
-            )
+            if (userRole == "CUSTOMER") {
+                CustomerFavoritesScreen(
+                    customerViewModel = customerViewModel,
+                    onNavigateTab = navigateToTab,
+                    onNavigateToShowroom = { navController.navigate(Screen.Portfolio.route) },
+                    onNavigateToVehicleDetail = { vId ->
+                        navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                    },
+                    onNavigateToAppointment = { vId ->
+                        navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                    }
+                )
+            } else {
+                FavoritesScreen(
+                    viewModel = viewModel,
+                    onNavigateTab = navigateToTab,
+                    onNavigateToPortfolio = { navController.navigate(Screen.Portfolio.route) },
+                    onNavigateToVehicleDetail = { vId ->
+                        navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                    },
+                    onNavigateToAppointment = { vId ->
+                        navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                    }
+                )
+            }
         }
 
-        // 1.2 RAPORLARIM SEKME EKRANI (Rol Bazlı)
+        // 1.2 RAPORLARIM / RANDEVULARIM SEKME EKRANI (Rol Bazlı)
         composable(Screen.Reports.route) {
             when (userRole) {
                 "ADMIN" -> AdminReportsScreen(
@@ -167,12 +198,40 @@ fun CarvoNavGraph(
                     onNavigateTab = navigateToTab,
                     onNavigate = { route -> navController.navigate(route) }
                 )
-                else -> ReportsScreen(
-                    viewModel = viewModel,
+                else -> CustomerAppointmentsScreen(
+                    customerViewModel = customerViewModel,
                     onNavigateTab = navigateToTab,
                     onNavigate = { route -> navController.navigate(route) }
                 )
             }
+        }
+
+        // 1.2.5 MESAJLARIM SEKME EKRANI (Müşteri <-> Satış Danışmanı)
+        composable(Screen.Messages.route) {
+            val customerNotifications by customerViewModel.notifications.collectAsState()
+            val consultantNotifications by consultantViewModel.notifications.collectAsState()
+            val unreadNotifCount = if (userRole == "CONSULTANT") {
+                consultantNotifications.count { !it.isRead }
+            } else {
+                customerNotifications.count { !it.isRead }
+            }
+            MessagesScreen(
+                userRole = userRole,
+                customerViewModel = customerViewModel,
+                unreadNotificationCount = unreadNotifCount,
+                onNavigateTab = navigateToTab,
+                onNavigateBack = { navigateToTab(Screen.Home.route) }
+            )
+        }
+
+        // 1.2.6 MÜŞTERİ SÖZLEŞMELERİM EKRANI (PDF İndir & Paylaş)
+        composable(Screen.CustomerContracts.route) {
+            CustomerContractsScreen(
+                customerViewModel = customerViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateTab = navigateToTab,
+                onNavigateToShowroom = { navController.navigate(Screen.Portfolio.route) }
+            )
         }
 
         // 1.3 BİLDİRİMLER SEKME EKRANI (Rol Bazlı)
@@ -188,12 +247,22 @@ fun CarvoNavGraph(
                     viewModel = viewModel,
                     consultantViewModel = consultantViewModel,
                     onNavigateTab = navigateToTab,
-                    onNavigate = { route -> navController.navigate(route) }
+                    onNavigate = { route -> navController.navigate(route) },
+                    onNavigateBack = {
+                        if (!navController.popBackStack()) {
+                            navigateToTab(Screen.Home.route)
+                        }
+                    }
                 )
-                else -> NotificationsScreen(
-                    viewModel = viewModel,
+                else -> CustomerNotificationsScreen(
+                    customerViewModel = customerViewModel,
                     onNavigateTab = navigateToTab,
-                    onNavigate = { route -> navController.navigate(route) }
+                    onNavigate = { route -> navController.navigate(route) },
+                    onNavigateBack = {
+                        if (!navController.popBackStack()) {
+                            navigateToTab(Screen.Home.route)
+                        }
+                    }
                 )
             }
         }
@@ -221,16 +290,16 @@ fun CarvoNavGraph(
                     onNavigate = { route -> navController.navigate(route) },
                     onLogout = handleLogout
                 )
-                else -> ProfileScreen(
+                else -> CustomerProfileScreen(
                     viewModel = viewModel,
+                    customerViewModel = customerViewModel,
                     onNavigateTab = navigateToTab,
-                    onNavigate = { route -> navController.navigate(route) },
                     onLogout = handleLogout
                 )
             }
         }
 
-        // 2. ARAÇ PORTFÖYÜM (Rol Bazlı: ADMIN / CONSULTANT / CUSTOMER)
+        // 2. ARAÇ PORTFÖYÜM / CARVO SHOWROOM (Rol Bazlı: ADMIN / CONSULTANT / CUSTOMER)
         composable(Screen.Portfolio.route) {
             when (userRole) {
                 "ADMIN" -> AdminPortfolioScreen(
@@ -251,12 +320,14 @@ fun CarvoNavGraph(
                         navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))
                     }
                 )
-                else -> PortfolioScreen(
-                    viewModel = viewModel,
+                else -> CustomerShowroomScreen(
+                    customerViewModel = customerViewModel,
                     onNavigateBack = { navController.popBackStack() },
-                    onNavigateToAddListing = { navController.navigate(Screen.AddListing.route) },
                     onNavigateToVehicleDetail = { vehicleId ->
                         navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))
+                    },
+                    onNavigateToAppointment = { vehicleId ->
+                        navController.navigate(Screen.CreateAppointment.createRoute(vehicleId))
                     }
                 )
             }
@@ -308,12 +379,21 @@ fun CarvoNavGraph(
             }
         }
 
-        // 4. ARAÇ VE TRAMER SORGULAMA
+        // 4. ARAÇ VE TRAMER SORGULAMA (CUSTOMER için yalnızca Plaka ile sorgulama)
         composable(Screen.VehicleLookup.route) {
-            VehicleLookupScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            if (userRole == "CUSTOMER") {
+                CustomerVehicleLookupScreen(
+                    viewModel = viewModel,
+                    customerViewModel = customerViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateTab = navigateToTab
+                )
+            } else {
+                VehicleLookupScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
 
         // 5. MÜŞTERİLERİM CRM (Rol Bazlı)
@@ -348,11 +428,19 @@ fun CarvoNavGraph(
             )
         ) { backStackEntry ->
             val vehicleId = backStackEntry.arguments?.getString("vehicleId")
-            CreateAppointmentScreen(
-                viewModel = viewModel,
-                preselectedVehicleId = vehicleId,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            if (userRole == "CUSTOMER") {
+                CustomerCreateAppointmentScreen(
+                    customerViewModel = customerViewModel,
+                    preselectedVehicleId = vehicleId,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            } else {
+                CreateAppointmentScreen(
+                    viewModel = viewModel,
+                    preselectedVehicleId = vehicleId,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
 
         // 6.1 GELEN RANDEVULAR & TAKVİM (Rol Bazlı: ADMIN / CONSULTANT)
@@ -425,10 +513,10 @@ fun CarvoNavGraph(
             )
         }
 
-        // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA (CONSULTANT için özel tasarım, ADMIN için gelişmiş akış)
+        // 10. GELİŞTİRİCİ 2: E-DANIŞMAN YAPAY ZEKA (Rol Bazlı: CONSULTANT / CUSTOMER / ADMIN)
         composable(Screen.AiAdvisor.route) {
-            if (userRole == "CONSULTANT") {
-                ConsultantAiAdvisorScreen(
+            when (userRole) {
+                "CONSULTANT" -> ConsultantAiAdvisorScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() },
                     onNavigate = { route -> navController.navigate(route) },
@@ -436,8 +524,15 @@ fun CarvoNavGraph(
                         navController.navigate(Screen.VehicleDetail.createRoute(vId))
                     }
                 )
-            } else {
-                AiAdvisorScreen(
+                "CUSTOMER" -> CustomerAiAdvisorScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigate = { route -> navController.navigate(route) },
+                    onNavigateToVehicleDetail = { vId ->
+                        navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                    }
+                )
+                else -> AiAdvisorScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToVehicleDetail = { vId ->
@@ -453,17 +548,22 @@ fun CarvoNavGraph(
             }
         }
 
-        // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ (CONSULTANT için özel tasarım)
+        // 11. GELİŞTİRİCİ 2: PİYASA ANALİZİ (Rol Bazlı: CONSULTANT / CUSTOMER / ADMIN)
         composable(Screen.MarketAnalysis.route) {
-            if (userRole == "CONSULTANT") {
-                ConsultantMarketAnalysisScreen(
+            when (userRole) {
+                "CONSULTANT" -> ConsultantMarketAnalysisScreen(
                     viewModel = viewModel,
                     consultantViewModel = consultantViewModel,
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateTab = navigateToTab
                 )
-            } else {
-                MarketAnalysisScreen(
+                "CUSTOMER" -> CustomerMarketAnalysisScreen(
+                    viewModel = viewModel,
+                    customerViewModel = customerViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateTab = navigateToTab
+                )
+                else -> MarketAnalysisScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() }
                 )

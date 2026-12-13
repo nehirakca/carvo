@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +39,8 @@ fun ConsultantNotificationsScreen(
     viewModel: CarvoViewModel,
     consultantViewModel: ConsultantViewModel,
     onNavigateTab: (String) -> Unit,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    onNavigateBack: () -> Unit = { onNavigateTab(Screen.Home.route) }
 ) {
     val context = LocalContext.current
     val notifications by consultantViewModel.notifications.collectAsState()
@@ -70,8 +72,8 @@ fun ConsultantNotificationsScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { onNavigateTab(Screen.Home.route) }) {
-                        Icon(Icons.Default.Home, contentDescription = "Ana Sayfa", tint = CarvoGoldAccent)
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = CarvoGoldAccent)
                     }
                 },
                 actions = {

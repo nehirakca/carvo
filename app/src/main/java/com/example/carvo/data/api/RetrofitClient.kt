@@ -80,6 +80,10 @@ object RetrofitClient {
     var consultantApi: ConsultantApi = retrofit.create(ConsultantApi::class.java)
         private set
 
+    @Volatile
+    var customerApi: CustomerApi = retrofit.create(CustomerApi::class.java)
+        private set
+
     fun init(context: Context) {
         NetworkConfig.init(context)
         rebuild(NetworkConfig.getBaseUrl())
@@ -107,6 +111,7 @@ object RetrofitClient {
         healthApi = retrofit.create(HealthApi::class.java)
         adminApi = retrofit.create(AdminApi::class.java)
         consultantApi = retrofit.create(ConsultantApi::class.java)
+        customerApi = retrofit.create(CustomerApi::class.java)
     }
 
     fun testUrlClient(testBaseUrl: String): HealthApi {

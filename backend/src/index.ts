@@ -12,6 +12,8 @@ import contractsRoutes from './routes/contracts.routes';
 import extrasRoutes from './routes/extras.routes';
 import adminRoutes from './routes/admin.routes';
 import consultantRoutes from './routes/consultant.routes';
+import customerRoutes from './routes/customer.routes';
+import messagesRoutes from './routes/messages.routes';
 import {
   valuationsRouter,
   loansRouter,
@@ -70,6 +72,8 @@ app.use('/api/appointments', appointmentsRoutes);
 app.use('/api/contracts', contractsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/consultant', consultantRoutes);
+app.use('/api/customer', customerRoutes);
+app.use('/api/messages', messagesRoutes);
 app.use('/api', extrasRoutes);
 
 // Geliştirici 2 (Paket B) Modüler Routerları

@@ -1,0 +1,104 @@
+package com.example.carvo.data.api
+
+import com.example.carvo.data.model.ApiResponse
+import com.example.carvo.data.model.Appointment
+import com.example.carvo.data.model.Contract
+import com.example.carvo.data.model.CustomerCreateAppointmentRequest
+import com.example.carvo.data.model.CustomerFavoritesResponse
+import com.example.carvo.data.model.CustomerNotification
+import com.example.carvo.data.model.CustomerShowroomResponse
+import com.example.carvo.data.model.CustomerDashboardSummary
+import com.example.carvo.data.model.DirectMessageItem
+import com.example.carvo.data.model.FavoriteToggleRequest
+import com.example.carvo.data.model.FavoriteToggleResponse
+import com.example.carvo.data.model.MessageThreadDetailResponse
+import com.example.carvo.data.model.MessageThreadsResponse
+import com.example.carvo.data.model.SendDirectMessageRequest
+import com.example.carvo.data.model.UnreadCountResponse
+import okhttp3.ResponseBody
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+import retrofit2.http.Streaming
+
+/**
+ * Müşteri (CUSTOMER) Retrofit API Arayüzü — /api/customer endpoint'leri
+ * Dosya Sahibi: Nehir Akca (feat/customer-panel)
+ */
+interface CustomerApi {
+
+    @GET("customer/showroom")
+    suspend fun getShowroom(
+        @Query("q") q: String? = null,
+        @Query("category") category: String? = null,
+        @Query("brand") brand: String? = null,
+        @Query("sort") sort: String? = null
+    ): ApiResponse<CustomerShowroomResponse>
+
+    @GET("customer/summary")
+    suspend fun getSummary(): ApiResponse<CustomerDashboardSummary>
+
+    @GET("customer/favorites")
+    suspend fun getFavorites(): ApiResponse<CustomerFavoritesResponse>
+
+    @POST("customer/favorites/toggle")
+    suspend fun toggleFavorite(
+        @Body request: FavoriteToggleRequest
+    ): ApiResponse<FavoriteToggleResponse>
+
+    @GET("customer/appointments")
+    suspend fun getAppointments(
+        @Query("status") status: String? = null
+    ): ApiResponse<List<Appointment>>
+
+    @POST("customer/appointments")
+    suspend fun createAppointment(
+        @Body request: CustomerCreateAppointmentRequest
+    ): ApiResponse<Appointment>
+
+    @PATCH("customer/appointments/{id}/cancel")
+    suspend fun cancelAppointment(
+        @Path("id") id: String
+    ): ApiResponse<Appointment>
+
+    @GET("customer/notifications")
+    suspend fun getNotifications(): ApiResponse<List<CustomerNotification>>
+
+    @PATCH("customer/notifications/{id}/read")
+    suspend fun markNotificationRead(
+        @Path("id") id: String
+    ): ApiResponse<CustomerNotification>
+
+    @PATCH("customer/notifications/read-all")
+    suspend fun markAllNotificationsRead(): ApiResponse<Map<String, Boolean>>
+
+    @GET("customer/contracts")
+    suspend fun getContracts(): ApiResponse<List<Contract>>
+
+    @Streaming
+    @GET("customer/contracts/{id}/pdf")
+    suspend fun downloadContractPdf(
+        @Path("id") id: String
+    ): Response<ResponseBody>
+
+    // --- UYGULAMA İÇİ MESAJLAŞMA ---
+    @GET("messages/threads")
+    suspend fun getMessageThreads(): ApiResponse<MessageThreadsResponse>
+
+    @GET("messages/thread/{peerId}")
+    suspend fun getMessageThread(
+        @Path("peerId") peerId: String
+    ): ApiResponse<MessageThreadDetailResponse>
+
+    @POST("messages/send")
+    suspend fun sendMessage(
+        @Body request: SendDirectMessageRequest
+    ): ApiResponse<DirectMessageItem>
+
+    @GET("messages/unread-count")
+    suspend fun getUnreadMessagesCount(): ApiResponse<UnreadCountResponse>
+}
