@@ -14,6 +14,7 @@ import {
   computeLiveMarketAnalytics,
   computeLiveSalesAnalytics,
 } from '../utils/liveAnalytics';
+import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Modülü Rotaları — /api/consultant/*
@@ -254,7 +255,11 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
           : 'Kusursuz (%95+)',
         mechanic_notes: body.mechanic_notes ? String(body.mechanic_notes).trim() : null,
         tramer_amount: body.tramer_amount ? parseFloat(String(body.tramer_amount)) || 0 : 0,
+        tramer_kayit_sayisi: body.tramer_amount && parseFloat(String(body.tramer_amount)) > 0 ? 1 : 0,
         inspection_valid_until: body.inspection_valid_until
+          ? String(body.inspection_valid_until).trim()
+          : null,
+        muayene_gecerlilik: body.inspection_valid_until
           ? String(body.inspection_valid_until).trim()
           : null,
         cover_image_url: body.cover_image_url ? String(body.cover_image_url).trim() : null,
@@ -410,19 +415,43 @@ router.patch('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) =
     if (body.color !== undefined) {
       updateData.color = body.color ? String(body.color).trim() : null;
     }
+    if (body.engine_power_hp !== undefined) {
+      const parsedHp = parseInt(String(body.engine_power_hp), 10);
+      if (!Number.isNaN(parsedHp) && parsedHp > 0) {
+        updateData.engine_power_hp = parsedHp;
+      }
+    }
+    if (body.engine_capacity_cc !== undefined) {
+      const parsedCc = parseInt(String(body.engine_capacity_cc), 10);
+      if (!Number.isNaN(parsedCc) && parsedCc >= 0) {
+        updateData.engine_capacity_cc = parsedCc;
+      }
+    }
+    if (body.traction !== undefined) {
+      updateData.traction = body.traction ? String(body.traction).trim() : null;
+    }
     if (body.damage_status !== undefined) {
       updateData.damage_status = body.damage_status ? String(body.damage_status).trim() : null;
+    }
+    if (body.expertise_json !== undefined) {
+      updateData.expertise_json = body.expertise_json ? String(body.expertise_json) : null;
+    }
+    if (body.engine_mechanic_status !== undefined) {
+      updateData.engine_mechanic_status = body.engine_mechanic_status
+        ? String(body.engine_mechanic_status).trim()
+        : null;
     }
     if (body.tramer_amount !== undefined) {
       const parsedTramer = parseFloat(String(body.tramer_amount));
       if (!Number.isNaN(parsedTramer) && parsedTramer >= 0) {
         updateData.tramer_amount = parsedTramer;
+        updateData.tramer_kayit_sayisi = parsedTramer > 0 ? Math.max(1, existing.tramer_kayit_sayisi || 1) : 0;
       }
     }
     if (body.inspection_valid_until !== undefined) {
-      updateData.inspection_valid_until = body.inspection_valid_until
-        ? String(body.inspection_valid_until).trim()
-        : null;
+      const val = body.inspection_valid_until ? String(body.inspection_valid_until).trim() : null;
+      updateData.inspection_valid_until = val;
+      updateData.muayene_gecerlilik = val;
     }
     if (body.mechanic_notes !== undefined) {
       updateData.mechanic_notes = body.mechanic_notes ? String(body.mechanic_notes).trim() : null;
@@ -465,10 +494,28 @@ router.patch('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) =
       },
     });
 
+    let priceDropNotifiedCount = 0;
+    if (updateData.price !== undefined && updated.price < existing.price) {
+      priceDropNotifiedCount = await notifyFavoritedUsersOnPriceDrop({
+        vehicleId: updated.id,
+        plate: updated.plate,
+        brand: updated.brand,
+        seriesModel: updated.series_model,
+        year: updated.year,
+        oldPrice: existing.price,
+        newPrice: updated.price,
+      });
+    }
+
+    const msg =
+      priceDropNotifiedCount > 0
+        ? `İlan güncellendi • Favoriye ekleyen ${priceDropNotifiedCount} müşteriye fiyat düşüşü bildirimi gönderildi`
+        : 'İlan bilgileri güncellendi';
+
     return sendSuccess(
       res,
       mapVehicleWithLocationAliases(updated, false),
-      'İlan bilgileri güncellendi'
+      msg
     );
   } catch (error: any) {
     console.error('Consultant update vehicle error:', error);

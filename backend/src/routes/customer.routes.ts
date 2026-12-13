@@ -241,7 +241,9 @@ router.post('/favorites/toggle', authenticateToken, async (req: AuthenticatedReq
     return sendSuccess(
       res,
       { favorited, vehicle_ids: allFavs.map((f) => f.vehicle_id) },
-      favorited ? 'Araç favorilerinize eklendi' : 'Araç favorilerinizden çıkarıldı'
+      favorited
+        ? 'Araç favorilerinize eklendi • Fiyat düştüğünde bildirim alacaksınız'
+        : 'Araç favorilerinizden çıkarıldı'
     );
   } catch (error: any) {
     return sendError(res, 'Favori güncellenemedi: ' + error.message, 500);

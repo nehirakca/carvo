@@ -43,6 +43,7 @@ sealed class Screen(val route: String) {
     object ManageAppointments : Screen("manage_appointments")
     object CreateContract : Screen("create_contract")
     object StaffManagement : Screen("staff_management")
+    object TeamPerformance : Screen("team_performance")
     object Showroom : Screen("showroom")
     object VehicleDetail : Screen("vehicle_detail/{vehicleId}") {
         fun createRoute(vehicleId: String) = "vehicle_detail/$vehicleId"
@@ -495,6 +496,15 @@ fun CarvoNavGraph(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
+        }
+
+        // 7.1.5 EKİP PERFORMANSI (Sadece Patron / ADMIN)
+        composable(Screen.TeamPerformance.route) {
+            AdminTeamPerformanceScreen(
+                adminViewModel = adminViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateTab = navigateToTab
+            )
         }
 
         // 7.2 CARVO SHOWROOM VİTRİN EKRANI (Satışta / ACTIVE araçlar)

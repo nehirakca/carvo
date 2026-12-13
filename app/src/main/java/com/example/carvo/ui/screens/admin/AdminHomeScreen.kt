@@ -39,6 +39,7 @@ import com.example.carvo.ui.screens.consultant.CustomersMockupIcon
 import com.example.carvo.ui.screens.consultant.MarketAnalysisMockupIcon
 import com.example.carvo.ui.screens.consultant.PortfolioMockupIcon
 import com.example.carvo.ui.screens.consultant.SalesAnalysisMockupIcon
+import com.example.carvo.ui.screens.consultant.TeamPerformanceMockupIcon
 import com.example.carvo.ui.screens.consultant.ValuationMockupIcon
 import com.example.carvo.ui.screens.consultant.VehicleLookupMockupIcon
 import com.example.carvo.ui.screens.customer.CarvoNotificationBellButton
@@ -163,7 +164,7 @@ fun AdminHomeScreen(
                     onClick = { onNavigateTab("notifications") }
                 )
 
-                // Merkez: CARVO + İşletme Sahibi Adı & Rozeti
+                // Merkez: CARVO
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -177,22 +178,6 @@ fun AdminHomeScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 5.sp
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = CarvoNavyDark.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.7f))
-                    ) {
-                        Text(
-                            text = "${currentUser?.fullName ?: "İşletme Sahibi"} • İşletme Sahibi",
-                            color = CarvoGoldLight,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
-                        )
-                    }
                 }
             }
 
@@ -369,16 +354,25 @@ fun AdminHomeScreen(
                     }
                 }
 
-                // SATIR 5: Arşiv | e-danışman Yapay Zeka
+                // SATIR 5: Ekip Performansı | Arşiv | e-danışman Yapay Zeka
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AdminVectorModuleCard(
+                        title = "Ekip\nPerformansı",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(106.dp),
+                        onClick = { onNavigate("team_performance") }
+                    ) {
+                        TeamPerformanceMockupIcon()
+                    }
+                    AdminVectorModuleCard(
                         title = "Arşiv",
                         modifier = Modifier
                             .weight(1f)
-                            .height(110.dp),
+                            .height(106.dp),
                         onClick = { onNavigate("archive") }
                     ) {
                         ArchiveMockupIcon()
@@ -386,7 +380,7 @@ fun AdminHomeScreen(
                     Card(
                         modifier = Modifier
                             .weight(1f)
-                            .height(110.dp)
+                            .height(106.dp)
                             .clickable { onNavigate("ai_advisor") },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = CarvoNavyDark),

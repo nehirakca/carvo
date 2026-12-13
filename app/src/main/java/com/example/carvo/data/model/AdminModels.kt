@@ -216,7 +216,7 @@ data class AdminOwnerSummary(
 
 data class AdminExecutiveSummary(
     @SerializedName("total_vehicles") val totalVehicles: Int = 0,
-    @SerializedName("active_vehicles") val activeVehicles: Int = 0,
+    @SerializedName(value = "active_vehicles", alternate = ["active_vehicles_count"]) val activeVehicles: Int = 0,
     @SerializedName("reserved_vehicles") val reservedVehicles: Int = 0,
     @SerializedName("preparation_vehicles") val preparationVehicles: Int = 0,
     @SerializedName("pending_approval_vehicles") val pendingApprovalVehicles: Int = 0,
@@ -241,7 +241,7 @@ data class AdminConsultantPerf(
     @SerializedName("customer_count") val customerCount: Int = 0,
     @SerializedName("appointment_count") val appointmentCount: Int = 0,
     @SerializedName("entered_vehicles_count") val enteredVehiclesCount: Int = 0,
-    @SerializedName("active_vehicles") val activeVehicles: Int = 0,
+    @SerializedName(value = "active_vehicles", alternate = ["active_vehicles_count"]) val activeVehicles: Int = 0,
     @SerializedName("pending_approval") val pendingApproval: Int = 0,
     @SerializedName("sold_count") val soldCount: Int = 0,
     @SerializedName("total_revenue") val totalRevenue: Double = 0.0,

@@ -45,10 +45,12 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun CarvoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    // Carvo kurumsal tasarımı açık kart/lacivert/altın temasını kullanır;
+    // telefon Karanlık Modda olsa bile metin kutularındaki yazıların beyazlaşmaması için LightColorScheme sabitlenir.
+    val colorScheme = LightColorScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

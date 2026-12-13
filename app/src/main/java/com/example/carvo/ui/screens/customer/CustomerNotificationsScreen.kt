@@ -103,7 +103,7 @@ fun CustomerNotificationsScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Text("Henüz bildiriminiz yok", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Randevu onayları ve yeni vitrin duyuruları burada görünür.", color = CarvoTextSecondary, fontSize = 12.sp)
+                        Text("Randevu onayları, favori araç fiyat düşüşleri ve yeni vitrin duyuruları burada görünür.", color = CarvoTextSecondary, fontSize = 12.sp)
                     }
                 }
                 else -> {
@@ -117,6 +117,14 @@ fun CustomerNotificationsScreen(
                                 onClick = {
                                     if (!notif.isRead) customerViewModel.markNotificationRead(notif.id)
                                     when (notif.category.uppercase()) {
+                                        "PRICE_DROP" -> {
+                                            val vId = notif.relatedId
+                                            when {
+                                                !vId.isNullOrBlank() -> onNavigate(Screen.VehicleDetail.createRoute(vId))
+                                                !notif.targetRoute.isNullOrBlank() -> onNavigate(notif.targetRoute)
+                                                else -> onNavigateTab(Screen.Favorites.route)
+                                            }
+                                        }
                                         "APPOINTMENT" -> onNavigateTab(Screen.Reports.route)
                                         "MESSAGE" -> onNavigateTab(Screen.Messages.route)
                                         "SHOWROOM" -> onNavigate(Screen.Portfolio.route)
@@ -138,6 +146,7 @@ private fun CustomerNotificationCard(
     onClick: () -> Unit
 ) {
     val (icon, tint, catLabel) = when (notification.category.uppercase()) {
+        "PRICE_DROP" -> Triple(Icons.Default.LocalOffer, Color(0xFF4ADE80), "Fiyat Düştü")
         "APPOINTMENT" -> Triple(Icons.Default.EventAvailable, Color(0xFF64B5F6), "Randevu")
         "MESSAGE" -> Triple(Icons.Default.Chat, CarvoGoldAccent, "Mesaj")
         "SHOWROOM" -> Triple(Icons.Default.DirectionsCar, CarvoGoldAccent, "Showroom")

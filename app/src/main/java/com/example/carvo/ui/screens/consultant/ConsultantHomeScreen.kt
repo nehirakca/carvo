@@ -366,7 +366,7 @@ fun ConsultantHomeScreen(
                     onClick = { onNavigate(Screen.Notifications.route) }
                 )
 
-                // Merkez: CARVO + Danışman Adı & Rozeti
+                // Merkez: CARVO
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -380,22 +380,6 @@ fun ConsultantHomeScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 5.sp
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = CarvoNavyDark.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.7f))
-                    ) {
-                        Text(
-                            text = "${currentUser?.fullName ?: "Danışman"} • Satış Danışmanı",
-                            color = CarvoGoldLight,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
-                        )
-                    }
                 }
             }
 

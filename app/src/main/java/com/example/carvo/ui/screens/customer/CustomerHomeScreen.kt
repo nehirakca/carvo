@@ -40,6 +40,7 @@ import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.CustomerViewModel
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -68,6 +69,11 @@ fun CustomerHomeScreen(
 
     LaunchedEffect(Unit) {
         customerViewModel.refreshAll()
+        while (true) {
+            delay(15_000)
+            customerViewModel.fetchNotifications()
+            customerViewModel.fetchMessageThreads()
+        }
     }
 
     Scaffold(
@@ -178,22 +184,6 @@ fun CustomerHomeScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 5.sp
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = CarvoNavyDark.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.7f))
-                    ) {
-                        Text(
-                            text = "${currentUser?.fullName ?: "Hoş Geldiniz"} • Carvo Showroom",
-                            color = CarvoGoldLight,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
-                        )
-                    }
                 }
             }
 

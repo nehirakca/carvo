@@ -907,3 +907,47 @@ internal fun ArchiveMockupIcon() {
         )
     }
 }
+
+/** 12. Ekip Performansı: Koyu lacivert ekip silüetleri + sağ üstte yükselen altın performans yıldızı/grafiği */
+@Composable
+internal fun TeamPerformanceMockupIcon() {
+    Canvas(modifier = Modifier.size(width = 56.dp, height = 44.dp)) {
+        val w = size.width
+        val h = size.height
+
+        // Solda arka ekip üyesi (lacivert)
+        drawCircle(color = CarvoNavyDark, radius = h * 0.14f, center = Offset(w * 0.24f, h * 0.36f))
+        val leftBody = Path().apply {
+            moveTo(w * 0.06f, h * 0.86f)
+            cubicTo(w * 0.06f, h * 0.58f, w * 0.42f, h * 0.58f, w * 0.42f, h * 0.86f)
+            close()
+        }
+        drawPath(leftBody, color = CarvoNavyDark)
+
+        // Ortada ön ekip lideri (beyaz halolu koyu lacivert)
+        val midBody = Path().apply {
+            moveTo(w * 0.22f, h * 0.90f)
+            cubicTo(w * 0.22f, h * 0.54f, w * 0.68f, h * 0.54f, w * 0.68f, h * 0.90f)
+            close()
+        }
+        drawPath(midBody, color = CarvoCardSurface, style = Stroke(width = 3.5.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(midBody, color = CarvoNavyDark)
+        drawCircle(color = CarvoCardSurface, radius = h * 0.18f + 1.5.dp.toPx(), center = Offset(w * 0.45f, h * 0.30f))
+        drawCircle(color = CarvoNavyDark, radius = h * 0.17f, center = Offset(w * 0.45f, h * 0.30f))
+
+        // Sağda altın yükselen 3 performans çubuğu
+        val barW = w * 0.09f
+        drawRoundRect(CarvoGoldAccent, Offset(w * 0.66f, h * 0.52f), Size(barW, h * 0.36f), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+        drawRoundRect(CarvoGoldAccent, Offset(w * 0.78f, h * 0.36f), Size(barW, h * 0.52f), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+        drawRoundRect(CarvoGoldAccent, Offset(w * 0.90f, h * 0.20f), Size(barW, h * 0.68f), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+
+        // Altın trend oku (sağ üst)
+        val trend = Path().apply {
+            moveTo(w * 0.64f, h * 0.36f)
+            lineTo(w * 0.92f, h * 0.10f)
+        }
+        drawPath(trend, color = CarvoGoldAccent, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        drawLine(CarvoGoldAccent, Offset(w * 0.80f, h * 0.10f), Offset(w * 0.92f, h * 0.10f), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(CarvoGoldAccent, Offset(w * 0.92f, h * 0.10f), Offset(w * 0.92f, h * 0.22f), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+    }
+}
