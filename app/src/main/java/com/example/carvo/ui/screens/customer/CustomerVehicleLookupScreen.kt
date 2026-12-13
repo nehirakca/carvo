@@ -215,7 +215,7 @@ fun CustomerVehicleLookupScreen(
                         } else {
                             Icon(Icons.Default.Search, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Plaka ile Sorgula", color = CarvoGoldLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Sorgula", color = CarvoGoldLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 }

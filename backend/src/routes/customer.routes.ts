@@ -4,6 +4,7 @@ import { authenticateToken, optionalAuth, AuthenticatedRequest } from '../middle
 import { sendSuccess, sendError } from '../utils/response';
 import { enrichVehicleForRole } from '../utils/portfolioHelpers';
 import { streamArchivePdf } from '../utils/archiveExporter';
+import { computeLiveMarketAnalytics } from '../utils/liveAnalytics';
 
 /**
  * Müşteri (CUSTOMER) İzole Modülü Rotaları — /api/customer/*
@@ -567,6 +568,56 @@ router.get('/contracts/:id/pdf', authenticateToken, async (req: AuthenticatedReq
     if (!res.headersSent) {
       return sendError(res, 'Sözleşme PDF indirilemedi: ' + error.message, 500);
     }
+  }
+});
+
+// 11. GET /api/customer/analytics/market?model=ALL&region=T%C3%BCm%20T%C3%BCrkiye&months=6
+// %100 veritabanı kaynaklı dinamik piyasa analizi (Müşteri ekranı için)
+router.get('/analytics/market', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const model = typeof req.query.model === 'string' ? req.query.model : 'ALL';
+    const region = typeof req.query.region === 'string' ? req.query.region : 'Tüm Türkiye';
+    const months = Number(req.query.months) || 6;
+    const data = await computeLiveMarketAnalytics(model, region, months);
+    return sendSuccess(res, data, 'Veritabanı tabanlı piyasa analizi hesaplandı');
+  } catch (error: any) {
+    console.error('Customer live market analytics error:', error);
+    return sendError(res, 'Piyasa analizi hesaplanamadı: ' + error.message, 500);
+  }
+});
+
+// 12. GET /api/customer/vehicles/:id/tours
+// Araç detayında 360° İç & Dış Video Turu URL'lerini döner (tüm roller okuyabilir)
+router.get('/vehicles/:id/tours', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS vehicle_tours_360 (
+        vehicle_id TEXT PRIMARY KEY,
+        exterior_video_url TEXT,
+        interior_video_url TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    const rows = await prisma.$queryRawUnsafe<
+      Array<{ vehicle_id: string; exterior_video_url: string | null; interior_video_url: string | null }>
+    >(
+      `SELECT vehicle_id, exterior_video_url, interior_video_url
+       FROM vehicle_tours_360 WHERE vehicle_id = ? LIMIT 1`,
+      id
+    );
+    const row = rows?.[0];
+    return sendSuccess(
+      res,
+      {
+        vehicle_id: id,
+        exterior_video_url: row?.exterior_video_url || null,
+        interior_video_url: row?.interior_video_url || null,
+      },
+      '360° video turu bilgileri'
+    );
+  } catch (error: any) {
+    return sendError(res, 'Video turu bilgisi alınamadı: ' + error.message, 500);
   }
 });
 

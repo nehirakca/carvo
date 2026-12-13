@@ -55,29 +55,12 @@ fun ConsultantReportsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Raporlarım",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Kişisel Satış Hedefi & Prim Dökümü",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { onNavigateTab(Screen.Home.route) }) {
-                        Icon(Icons.Default.Home, contentDescription = "Ana Sayfa", tint = CarvoGoldAccent)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { consultantViewModel.fetchPerformanceReport() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = CarvoCardSurface)
-                    }
+                    Text(
+                        text = "Raporlarım",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
@@ -337,47 +320,6 @@ fun ConsultantReportsScreen(
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-
-                // 5. HIZLI ANALİZ MODÜLLERİ KISAYOLU
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onNavigate(Screen.SalesAnalysis.route) },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, CarvoNavyPrimary.copy(alpha = 0.35f)),
-                        colors = CardDefaults.outlinedCardColors(containerColor = CarvoCardSurface)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.BarChart, contentDescription = null, tint = CarvoNavyPrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Satış Analizi", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-                        }
-                    }
-                    OutlinedCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onNavigate(Screen.MarketAnalysis.route) },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, CarvoGoldAccent),
-                        colors = CardDefaults.outlinedCardColors(containerColor = CarvoCardSurface)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, tint = CarvoGoldAccent)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Piyasa Analizi", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                         }
                     }
                 }

@@ -22,29 +22,19 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.carvo.data.model.LiveMarketModelOption
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.CustomerViewModel
 
-private data class CustomerMarketProfile(
-    val title: String,
-    val shortTitle: String,
-    val avgPrice: Double,
-    val minPrice: Double,
-    val maxPrice: Double,
-    val trendPct: String,
-    val avgDays: Int,
-    val demandScore: String,
-    val points: List<Float>,
-    val aiNote: String
-)
-
 /**
- * Müşteri (CUSTOMER) Piyasa Analizi Ekranı — Carvo Yeni Tasarım Dili
+ * Müşteri (CUSTOMER) Piyasa Analizi Ekranı — %100 Veritabanı Kaynaklı Canlı Veriler
+ * GET /api/customer/analytics/market?model=...&region=...&months=...
  * Dosya Sahibi: Nehir Akca (feat/customer-panel)
  */
 @Composable
@@ -54,76 +44,43 @@ fun CustomerMarketAnalysisScreen(
     onNavigateBack: () -> Unit,
     onNavigateTab: (String) -> Unit
 ) {
-    val market by viewModel.marketAnalytics.collectAsState()
+    val liveMarket by customerViewModel.liveMarketAnalytics.collectAsState()
+    val isLoading by customerViewModel.isLoadingLiveMarket.collectAsState()
     val notifications by customerViewModel.notifications.collectAsState()
+    val unreadMessages by customerViewModel.totalUnreadMessages.collectAsState()
     val unreadCount = notifications.count { !it.isRead }
 
-    LaunchedEffect(Unit) {
-        viewModel.fetchMarketAnalytics()
-    }
+    var selectedModelKey by remember { mutableStateOf("ALL") }
+    var selectedRegion by remember { mutableStateOf("Tüm Türkiye") }
+    var selectedMonths by remember { mutableStateOf(6) }
+    var showModelDropdown by remember { mutableStateOf(false) }
+    var showRegionDropdown by remember { mutableStateOf(false) }
 
-    val profiles = remember(market) {
-        val liveTrend = market?.indexChangeMonthly ?: "+%4,2"
-        listOf(
-            CustomerMarketProfile(
-                title = "Volkswagen Tiguan (2020-2022)",
-                shortTitle = "2020 Volkswagen Tiguan için",
-                avgPrice = 1780000.0,
-                minPrice = 1550000.0,
-                maxPrice = 1950000.0,
-                trendPct = liveTrend.replace("+", "+%").replace("+%%", "+%"),
-                avgDays = 18,
-                demandScore = "Yüksek (8.2/10)",
-                points = listOf(0.28f, 0.56f, 0.42f, 0.72f, 0.58f, 0.86f),
-                aiNote = "Talep yüksek seyrediyor. Önümüzdeki 1-2 ay boyunca fiyat istikrarının korunması bekleniyor. Alım için uygun bir dönem."
-            ),
-            CustomerMarketProfile(
-                title = "Peugeot 3008 (2020-2023)",
-                shortTitle = "2021 Peugeot 3008 için",
-                avgPrice = 1640000.0,
-                minPrice = 1450000.0,
-                maxPrice = 1820000.0,
-                trendPct = "+%3,6",
-                avgDays = 15,
-                demandScore = "Çok Yüksek (8.7/10)",
-                points = listOf(0.32f, 0.48f, 0.54f, 0.66f, 0.70f, 0.88f),
-                aiNote = "SUV segmentinde en hızlı alıcı bulan modellerden biri. Düşük km ve boyasız seçenekler ikinci el değerini güçlü koruyor."
-            ),
-            CustomerMarketProfile(
-                title = "BMW 320i (2020-2022)",
-                shortTitle = "2021 BMW 320i için",
-                avgPrice = 2480000.0,
-                minPrice = 2190000.0,
-                maxPrice = 2780000.0,
-                trendPct = "+%2,9",
-                avgDays = 21,
-                demandScore = "Yüksek (7.9/10)",
-                points = listOf(0.38f, 0.52f, 0.48f, 0.64f, 0.62f, 0.79f),
-                aiNote = "M Sport paketli araçlarda fiyat tutunması yüksek. Carvo ekspertiz garantili araçlarda piyasa güveni öne çıkıyor."
-            ),
-            CustomerMarketProfile(
-                title = "Renault Megane (2020-2023)",
-                shortTitle = "2022 Renault Megane için",
-                avgPrice = 1190000.0,
-                minPrice = 1040000.0,
-                maxPrice = 1350000.0,
-                trendPct = "+%3,1",
-                avgDays = 12,
-                demandScore = "Çok Yüksek (9.0/10)",
-                points = listOf(0.40f, 0.55f, 0.50f, 0.68f, 0.74f, 0.85f),
-                aiNote = "Ekonomik yakıt tüketimi ve hızlı el değiştirme avantajıyla en likit C-Sedan seçeneklerinden biri."
-            )
+    val periodOptions = listOf(3 to "Son 3 Ay", 6 to "Son 6 Ay", 12 to "Son 1 Yıl")
+
+    LaunchedEffect(selectedModelKey, selectedRegion, selectedMonths) {
+        customerViewModel.fetchLiveMarketAnalytics(
+            model = selectedModelKey,
+            region = selectedRegion,
+            months = selectedMonths
         )
     }
 
-    var selectedIdx by remember { mutableStateOf(0) }
-    var showDropdown by remember { mutableStateOf(false) }
-    var selectedRegion by remember { mutableStateOf("Tüm Türkiye") }
-    var selectedPeriod by remember { mutableStateOf("Son 6 Ay") }
+    val modelOptions = liveMarket?.availableModels?.takeIf { it.isNotEmpty() }
+        ?: listOf(LiveMarketModelOption("ALL", "Tüm Portföy", 0))
+    val regionOptions = liveMarket?.availableRegions?.takeIf { it.isNotEmpty() }
+        ?: listOf("Tüm Türkiye")
 
-    val regions = listOf("Tüm Türkiye", "İstanbul", "Ankara", "İzmir")
-    val periods = listOf("Son 3 Ay", "Son 6 Ay", "Son 1 Yıl")
-    val active = profiles[selectedIdx]
+    val activeModelLabel = modelOptions.find { it.key == selectedModelKey }?.label
+        ?: liveMarket?.selectedModelLabel
+        ?: "Tüm Portföy"
+    val activePeriodLabel = periodOptions.find { it.first == selectedMonths }?.second ?: "Son 6 Ay"
+
+    val trendPoints = liveMarket?.priceTrend.orEmpty()
+    val priceMin = liveMarket?.priceMin ?: 0.0
+    val priceAvg = liveMarket?.priceAvg ?: 0.0
+    val priceMax = liveMarket?.priceMax ?: 0.0
+    val vehicleCount = liveMarket?.vehicleCount ?: 0
 
     Scaffold(
         containerColor = CarvoBackground,
@@ -138,6 +95,7 @@ fun CustomerMarketAnalysisScreen(
             CustomerBottomBar(
                 currentRoute = Screen.Home.route,
                 unreadNotificationCount = unreadCount,
+                unreadMessageCount = unreadMessages,
                 onNavigateTab = onNavigateTab
             )
         }
@@ -152,7 +110,20 @@ fun CustomerMarketAnalysisScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Analiz Edilecek Araç", color = CarvoNavyPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Analiz Edilecek Araç", color = CarvoNavyPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = CarvoGoldAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
 
                 Box {
                     Surface(
@@ -161,7 +132,7 @@ fun CustomerMarketAnalysisScreen(
                         border = BorderStroke(1.dp, CarvoBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showDropdown = true }
+                            .clickable { showModelDropdown = true }
                     ) {
                         Row(
                             modifier = Modifier
@@ -170,18 +141,33 @@ fun CustomerMarketAnalysisScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(active.title, color = CarvoNavyPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = activeModelLabel,
+                                color = CarvoNavyPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = CarvoTextSecondary)
                         }
                     }
 
-                    DropdownMenu(expanded = showDropdown, onDismissRequest = { showDropdown = false }) {
-                        profiles.forEachIndexed { idx, item ->
+                    DropdownMenu(expanded = showModelDropdown, onDismissRequest = { showModelDropdown = false }) {
+                        modelOptions.forEach { option ->
                             DropdownMenuItem(
-                                text = { Text(item.title, fontSize = 13.sp, color = CarvoNavyPrimary) },
+                                text = {
+                                    Text(
+                                        text = if (option.key == "ALL") option.label else "${option.label} • ${option.count} araç",
+                                        fontSize = 13.sp,
+                                        fontWeight = if (option.key == selectedModelKey) FontWeight.Bold else FontWeight.Normal,
+                                        color = CarvoNavyPrimary
+                                    )
+                                },
                                 onClick = {
-                                    selectedIdx = idx
-                                    showDropdown = false
+                                    selectedModelKey = option.key
+                                    showModelDropdown = false
                                 }
                             )
                         }
@@ -189,15 +175,41 @@ fun CustomerMarketAnalysisScreen(
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = CarvoCardSurface,
-                        border = BorderStroke(1.dp, CarvoBorder),
-                        modifier = Modifier.clickable {
-                            selectedRegion = regions[(regions.indexOf(selectedRegion) + 1) % regions.size]
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CarvoCardSurface,
+                            border = BorderStroke(1.dp, CarvoBorder),
+                            modifier = Modifier.clickable { showRegionDropdown = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(selectedRegion, color = CarvoNavyPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = CarvoTextSecondary, modifier = Modifier.size(16.dp))
+                            }
                         }
-                    ) {
-                        Text(selectedRegion, color = CarvoNavyPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+
+                        DropdownMenu(expanded = showRegionDropdown, onDismissRequest = { showRegionDropdown = false }) {
+                            regionOptions.forEach { region ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = region,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (region == selectedRegion) FontWeight.Bold else FontWeight.Normal,
+                                            color = CarvoNavyPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedRegion = region
+                                        showRegionDropdown = false
+                                    }
+                                )
+                            }
+                        }
                     }
 
                     Surface(
@@ -205,15 +217,16 @@ fun CustomerMarketAnalysisScreen(
                         color = Color(0xFFEDF1F7),
                         border = BorderStroke(1.2.dp, CarvoNavyPrimary),
                         modifier = Modifier.clickable {
-                            selectedPeriod = periods[(periods.indexOf(selectedPeriod) + 1) % periods.size]
+                            val idx = periodOptions.indexOfFirst { it.first == selectedMonths }
+                            selectedMonths = periodOptions[(idx + 1) % periodOptions.size].first
                         }
                     ) {
-                        Text(selectedPeriod, color = CarvoNavyPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        Text(activePeriodLabel, color = CarvoNavyPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     }
                 }
             }
 
-            // Fiyat Değişim Trendi Kartı
+            // Fiyat Değişim Trendi Kartı (Canlı DB)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
@@ -227,28 +240,65 @@ fun CustomerMarketAnalysisScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top
                     ) {
-                        Column {
-                            Text("Fiyat Değişim Trendi ($selectedPeriod)", color = CarvoNavyPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = liveMarket?.chartTitle ?: "Fiyat Değişim Trendi ($activePeriodLabel)",
+                                color = CarvoNavyPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text("Ort. Fiyat: ${formatCustomerPrice(active.avgPrice)}", color = CarvoTextSecondary, fontSize = 12.sp)
+                            Text(
+                                text = if (vehicleCount > 0) "Ort. Fiyat: ${formatCustomerPrice(priceAvg)} ($vehicleCount araç)" else "Kayıt bulunamadı",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
-                        Text("↗ ${active.trendPct}", color = CarvoSuccessGreen, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        val isPositive = liveMarket?.trendPositive != false
+                        Text(
+                            text = "${if (isPositive) "↗" else "↘"} ${liveMarket?.trendPctLabel ?: "%0,0"}",
+                            color = if (isPositive) CarvoSuccessGreen else Color(0xFFC62828),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    CustomerMarketAreaChart(
-                        values = active.points,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(135.dp)
-                    )
+                    if (trendPoints.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Bu filtre için veritabanında fiyat verisi bulunmuyor.",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        val chartValues = if (trendPoints.size == 1) {
+                            listOf(trendPoints.first().normalized, trendPoints.first().normalized)
+                        } else {
+                            trendPoints.map { it.normalized }
+                        }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                        CustomerMarketAreaChart(
+                            values = chartValues,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(135.dp)
+                        )
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf("May", "Haz", "Tem", "Ağu", "Eyl", "Eki").forEach { m ->
-                            Text(m, color = CarvoTextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            trendPoints.forEach { pt ->
+                                Text(pt.label, color = CarvoTextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -268,10 +318,10 @@ fun CustomerMarketAnalysisScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(shape = RoundedCornerShape(6.dp), color = CarvoSuccessGreen) {
-                                Text("Aktif", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("Canlı", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("${active.avgDays} Gün", color = CarvoNavyPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${liveMarket?.avgSaleDays ?: 0} Gün", color = CarvoNavyPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -289,7 +339,14 @@ fun CustomerMarketAnalysisScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Equalizer, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text(active.demandScore, color = CarvoNavyPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = liveMarket?.demandLabel ?: "Veri Yok",
+                                color = CarvoNavyPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -305,45 +362,49 @@ fun CustomerMarketAnalysisScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("Fiyat Dağılımı", color = CarvoNavyPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(active.shortTitle, color = CarvoTextSecondary, fontSize = 11.5.sp)
+                    Text("$activeModelLabel • $selectedRegion", color = CarvoTextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    val avgMarkerRatio = if (priceMax > priceMin) {
+                        ((priceAvg - priceMin) / (priceMax - priceMin)).toFloat().coerceIn(0.08f, 0.92f)
+                    } else {
+                        0.5f
+                    }
+
+                    Box(modifier = Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.Center) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(Brush.horizontalGradient(listOf(CarvoNavyPrimary, CarvoGoldAccent, CarvoNavyPrimary)))
+                                .background(Brush.horizontalGradient(listOf(CarvoNavyLight, CarvoGoldAccent, CarvoNavyPrimary)))
                         )
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(CarvoNavyDark)
-                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val mx = size.width * avgMarkerRatio
+                            drawLine(
+                                color = CarvoNavyDark,
+                                start = Offset(mx, 0f),
+                                end = Offset(mx, size.height),
+                                strokeWidth = 2.5.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
+                        Column(horizontalAlignment = Alignment.Start) {
                             Text("En Düşük:", color = CarvoTextSecondary, fontSize = 11.sp)
-                            Text(formatCustomerPrice(active.minPrice), color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(formatCustomerPrice(priceMin), color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Ortalama:", color = CarvoTextSecondary, fontSize = 11.sp)
-                            Text(formatCustomerPrice(active.avgPrice), color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(formatCustomerPrice(priceAvg), color = CarvoNavyPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 11.5.sp)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("En Yüksek:", color = CarvoTextSecondary, fontSize = 11.sp)
-                            Text(formatCustomerPrice(active.maxPrice), color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(formatCustomerPrice(priceMax), color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                         }
                     }
                 }
@@ -364,7 +425,13 @@ fun CustomerMarketAnalysisScreen(
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text(active.aiNote, color = CarvoNavyPrimary, fontSize = 12.sp, lineHeight = 16.5.sp)
+                    Text(
+                        text = liveMarket?.aiNote?.ifBlank { "Veritabanı analiz ediliyor..." }
+                            ?: "Veritabanı analiz ediliyor...",
+                        color = CarvoNavyPrimary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp
+                    )
                 }
             }
 
@@ -382,25 +449,28 @@ private fun CustomerMarketAreaChart(
         if (values.size < 2) return@Canvas
         val w = size.width
         val h = size.height
-        val topPad = 10.dp.toPx()
-        val bottomPad = 8.dp.toPx()
-        val usableH = h - topPad - bottomPad
+        val padTop = 10.dp.toPx()
+        val padBottom = 6.dp.toPx()
+        val usableH = h - padTop - padBottom
         val stepX = w / (values.size - 1)
 
         val pts = values.mapIndexed { idx, v ->
-            Offset(idx * stepX, topPad + usableH * (1f - v.coerceIn(0f, 1f)))
+            val clamped = v.coerceIn(0.05f, 1f)
+            Offset(idx * stepX, padTop + usableH * (1f - clamped))
         }
 
-        val linePath = Path().apply {
+        val curvePath = Path().apply {
             moveTo(pts.first().x, pts.first().y)
             for (i in 0 until pts.size - 1) {
-                val midX = (pts[i].x + pts[i + 1].x) / 2f
-                cubicTo(midX, pts[i].y, midX, pts[i + 1].y, pts[i + 1].x, pts[i + 1].y)
+                val p0 = pts[i]
+                val p1 = pts[i + 1]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
             }
         }
 
         val fillPath = Path().apply {
-            addPath(linePath)
+            addPath(curvePath)
             lineTo(pts.last().x, h)
             lineTo(pts.first().x, h)
             close()
@@ -409,10 +479,10 @@ private fun CustomerMarketAreaChart(
         drawPath(
             path = fillPath,
             brush = Brush.verticalGradient(
-                colors = listOf(CarvoGoldAccent.copy(alpha = 0.28f), CarvoNavyLight.copy(alpha = 0.14f), Color.Transparent)
+                listOf(CarvoGoldAccent.copy(alpha = 0.28f), CarvoNavyPrimary.copy(alpha = 0.14f), Color.Transparent)
             )
         )
-        drawPath(linePath, color = CarvoNavyPrimary.copy(alpha = 0.7f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(linePath, color = CarvoGoldAccent, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path = curvePath, color = CarvoNavyPrimary.copy(alpha = 0.65f), style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path = curvePath, color = CarvoGoldAccent, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round))
     }
 }

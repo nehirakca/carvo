@@ -2,13 +2,17 @@ package com.example.carvo.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.MediaController
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -16,19 +20,26 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
+import com.example.carvo.data.api.RetrofitClient
+import com.example.carvo.data.model.UpdateConsultantVehicleRequest
+import com.example.carvo.data.model.VehicleTours360Response
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -50,11 +61,89 @@ fun VehicleDetailScreen(
 
     val role = currentUser?.role ?: "CUSTOMER"
     val isAdmin = role == "ADMIN"
+    val isConsultant = role == "CONSULTANT"
     val isCustomer = role == "CUSTOMER"
     val isFavorite = favoriteIds.contains(vehicleId)
+    val scope = rememberCoroutineScope()
+
+    var showEditListingDialog by remember { mutableStateOf(false) }
 
     val vehicle = remember(vehicles, vehicleId) {
         vehicles.find { it.id == vehicleId }
+    }
+
+    LaunchedEffect(vehicleId) {
+        if (vehicles.none { it.id == vehicleId }) {
+            viewModel.fetchVehicles()
+        }
+    }
+
+    var tours360 by remember(vehicleId) { mutableStateOf<VehicleTours360Response?>(null) }
+    var activeTourVideo by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(vehicleId) {
+        runCatching {
+            val res = RetrofitClient.customerApi.getVehicleTours(vehicleId)
+            if (res.success && res.data != null) {
+                tours360 = res.data
+            }
+        }
+    }
+
+    activeTourVideo?.let { (tourTitle, resolvedUrl) ->
+        AlertDialog(
+            onDismissRequest = { activeTourVideo = null },
+            containerColor = CarvoNavyDark,
+            title = {
+                Text(
+                    text = tourTitle,
+                    color = CarvoGoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                val controller = MediaController(ctx)
+                                controller.setAnchorView(this)
+                                setMediaController(controller)
+                                setVideoURI(Uri.parse(resolvedUrl))
+                                setOnPreparedListener { mp ->
+                                    mp.isLooping = true
+                                    start()
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    Toast.makeText(ctx, "Video oynatıcıya aktarılıyor...", Toast.LENGTH_SHORT).show()
+                                    runCatching {
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)))
+                                    }
+                                    true
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { activeTourVideo = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent)
+                ) {
+                    Text("Kapat", color = CarvoNavyDark, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     if (vehicle == null) {
@@ -113,6 +202,389 @@ fun VehicleDetailScreen(
         }
     }
 
+    if (showEditListingDialog && isConsultant) {
+        var editPlate by remember(vehicle.id) { mutableStateOf(vehicle.plate) }
+        var editBrand by remember(vehicle.id) { mutableStateOf(vehicle.brand) }
+        var editModel by remember(vehicle.id) { mutableStateOf(vehicle.seriesModel) }
+        var editYear by remember(vehicle.id) { mutableStateOf(vehicle.year.toString()) }
+        var editKm by remember(vehicle.id) { mutableStateOf(vehicle.km.toString()) }
+        var editPrice by remember(vehicle.id) { mutableStateOf(vehicle.price.toLong().toString()) }
+        var editFuel by remember(vehicle.id) { mutableStateOf(vehicle.fuelType) }
+        var editTransmission by remember(vehicle.id) { mutableStateOf(vehicle.transmission) }
+        var editBodyType by remember(vehicle.id) { mutableStateOf(vehicle.bodyType ?: "") }
+        var editColor by remember(vehicle.id) { mutableStateOf(vehicle.color ?: "") }
+        var editDamage by remember(vehicle.id) { mutableStateOf(vehicle.damageStatus ?: "Hatasız / Boyasız") }
+        var editTramer by remember(vehicle.id) { mutableStateOf((vehicle.tramerAmount ?: 0.0).toLong().toString()) }
+        var editCity by remember(vehicle.id) { mutableStateOf(vehicle.locationCity ?: "İstanbul") }
+        var editDistrict by remember(vehicle.id) { mutableStateOf(vehicle.locationDistrict ?: "Maslak") }
+        var editAddress by remember(vehicle.id) { mutableStateOf(vehicle.locationAddress ?: "") }
+        var editNotes by remember(vehicle.id) { mutableStateOf(vehicle.mechanicNotes ?: "") }
+        var editStatus by remember(vehicle.id) { mutableStateOf(vehicle.status) }
+        var isSavingEdit by remember { mutableStateOf(false) }
+        var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+        var isDeletingListing by remember { mutableStateOf(false) }
+
+        val statusOptions = listOf(
+            "ACTIVE" to "Satışta",
+            "RESERVED" to "Kaporalı",
+            "PREPARATION" to "Hazırlıkta",
+            "PENDING_APPROVAL" to "Onay Bekliyor",
+            "SOLD" to "Satıldı"
+        )
+
+        if (showDeleteConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!isDeletingListing) showDeleteConfirmDialog = false },
+                containerColor = CarvoCardSurface,
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.DeleteForever,
+                        contentDescription = null,
+                        tint = Color(0xFFC62828),
+                        modifier = Modifier.size(34.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        text = "İlanı Kalıcı Olarak Sil",
+                        color = CarvoNavyPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                },
+                text = {
+                    Text(
+                        text = "${vehicle.brand} ${vehicle.seriesModel} (${vehicle.plate}) ilanını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.",
+                        color = CarvoTextSecondary,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isDeletingListing,
+                        onClick = {
+                            isDeletingListing = true
+                            scope.launch {
+                                try {
+                                    val res = RetrofitClient.consultantApi.deleteVehicle(vehicle.id)
+                                    isDeletingListing = false
+                                    if (res.success) {
+                                        viewModel.fetchVehicles()
+                                        showDeleteConfirmDialog = false
+                                        showEditListingDialog = false
+                                        Toast.makeText(context, res.message ?: "İlan silindi", Toast.LENGTH_SHORT).show()
+                                        onNavigateBack()
+                                    } else {
+                                        Toast.makeText(context, res.message ?: "İlan silinemedi", Toast.LENGTH_LONG).show()
+                                    }
+                                } catch (e: Exception) {
+                                    isDeletingListing = false
+                                    Toast.makeText(context, e.localizedMessage ?: "Silme hatası", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
+                    ) {
+                        if (isDeletingListing) {
+                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        } else {
+                            Text("Evet, Sil", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isDeletingListing,
+                        onClick = { showDeleteConfirmDialog = false }
+                    ) {
+                        Text("Vazgeç", color = CarvoTextSecondary)
+                    }
+                }
+            )
+        }
+
+        AlertDialog(
+            onDismissRequest = { if (!isSavingEdit) showEditListingDialog = false },
+            containerColor = CarvoCardSurface,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("İlanı Düzenle", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 430.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editBrand,
+                            onValueChange = { editBrand = it },
+                            label = { Text("Marka", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editModel,
+                            onValueChange = { editModel = it },
+                            label = { Text("Seri / Model", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editPlate,
+                            onValueChange = { editPlate = it.uppercase() },
+                            label = { Text("Plaka", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editPrice,
+                            onValueChange = { editPrice = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Fiyat (TL)", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editYear,
+                            onValueChange = { editYear = it.filter { ch -> ch.isDigit() }.take(4) },
+                            label = { Text("Yıl", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editKm,
+                            onValueChange = { editKm = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("KM", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editFuel,
+                            onValueChange = { editFuel = it },
+                            label = { Text("Yakıt", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editTransmission,
+                            onValueChange = { editTransmission = it },
+                            label = { Text("Vites", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editBodyType,
+                            onValueChange = { editBodyType = it },
+                            label = { Text("Kasa Tipi", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editColor,
+                            onValueChange = { editColor = it },
+                            label = { Text("Renk", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editDamage,
+                            onValueChange = { editDamage = it },
+                            label = { Text("Hasar Durumu", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.2f)
+                        )
+                        OutlinedTextField(
+                            value = editTramer,
+                            onValueChange = { editTramer = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Tramer (TL)", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(0.8f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editCity,
+                            onValueChange = { editCity = it },
+                            label = { Text("İl", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editDistrict,
+                            onValueChange = { editDistrict = it },
+                            label = { Text("İlçe", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = editAddress,
+                        onValueChange = { editAddress = it },
+                        label = { Text("Açık Adres", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editNotes,
+                        onValueChange = { editNotes = it },
+                        label = { Text("Mekanik / İlan Notları", fontSize = 11.sp) },
+                        minLines = 2,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Araç Durumu Seçici (Satışta / Kaporalı / Hazırlıkta / Onay Bekliyor / Satıldı)
+                    Text(
+                        text = "Araç Durumu",
+                        color = CarvoNavyPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        statusOptions.forEach { (code, label) ->
+                            val selected = editStatus.equals(code, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { editStatus = code },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CarvoNavyPrimary,
+                                    selectedLabelColor = CarvoGoldLight,
+                                    containerColor = CarvoBackground,
+                                    labelColor = CarvoNavyPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = CarvoDivider, modifier = Modifier.padding(vertical = 4.dp))
+
+                    // İlanı Sil Aksiyonu
+                    OutlinedButton(
+                        onClick = { showDeleteConfirmDialog = true },
+                        enabled = !isSavingEdit,
+                        border = BorderStroke(1.dp, Color(0xFFC62828)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "İlanı Sil",
+                            tint = Color(0xFFC62828),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "İlanı Sil",
+                            color = Color(0xFFC62828),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSavingEdit,
+                    onClick = {
+                        val parsedPrice = editPrice.toDoubleOrNull()
+                        val parsedYear = editYear.toIntOrNull()
+                        val parsedKm = editKm.toIntOrNull()
+                        if (editBrand.isBlank() || editModel.isBlank() || editPlate.isBlank() || parsedPrice == null || parsedPrice <= 0) {
+                            Toast.makeText(context, "Marka, model, plaka ve geçerli fiyat zorunludur.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSavingEdit = true
+                        scope.launch {
+                            try {
+                                val res = RetrofitClient.consultantApi.updateVehicle(
+                                    id = vehicle.id,
+                                    request = UpdateConsultantVehicleRequest(
+                                        plate = editPlate.trim().uppercase(),
+                                        brand = editBrand.trim(),
+                                        seriesModel = editModel.trim(),
+                                        year = parsedYear,
+                                        km = parsedKm,
+                                        price = parsedPrice,
+                                        fuelType = editFuel.trim().ifBlank { null },
+                                        transmission = editTransmission.trim().ifBlank { null },
+                                        bodyType = editBodyType.trim().ifBlank { null },
+                                        color = editColor.trim().ifBlank { null },
+                                        damageStatus = editDamage.trim().ifBlank { null },
+                                        tramerAmount = editTramer.toDoubleOrNull(),
+                                        mechanicNotes = editNotes.trim().ifBlank { null },
+                                        locationCity = editCity.trim().ifBlank { null },
+                                        locationDistrict = editDistrict.trim().ifBlank { null },
+                                        locationAddress = editAddress.trim().ifBlank { null },
+                                        status = editStatus
+                                    )
+                                )
+                                isSavingEdit = false
+                                if (res.success) {
+                                    viewModel.fetchVehicles()
+                                    showEditListingDialog = false
+                                    Toast.makeText(context, res.message ?: "İlan güncellendi", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, res.message ?: "İlan güncellenemedi", Toast.LENGTH_LONG).show()
+                                }
+                            } catch (e: Exception) {
+                                isSavingEdit = false
+                                Toast.makeText(context, e.localizedMessage ?: "Güncelleme hatası", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
+                ) {
+                    if (isSavingEdit) {
+                        CircularProgressIndicator(color = CarvoGoldAccent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    } else {
+                        Text("Kaydet", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSavingEdit,
+                    onClick = { showEditListingDialog = false }
+                ) {
+                    Text("Vazgeç", color = CarvoTextSecondary)
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -131,16 +603,26 @@ fun VehicleDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        viewModel.toggleFavorite(vehicle.id) { _, msg ->
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (isConsultant) {
+                        IconButton(onClick = { showEditListingDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "İlanı Düzenle",
+                                tint = CarvoGoldAccent
+                            )
                         }
-                    }) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favorile",
-                            tint = if (isFavorite) Color(0xFFFF5252) else CarvoCardSurface
-                        )
+                    } else {
+                        IconButton(onClick = {
+                            viewModel.toggleFavorite(vehicle.id) { _, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = "Favorile",
+                                tint = if (isFavorite) Color(0xFFFF5252) else CarvoCardSurface
+                            )
+                        }
                     }
                     IconButton(onClick = {
                         val sendIntent = Intent().apply {
@@ -212,21 +694,10 @@ fun VehicleDetailScreen(
                         }
                     } else {
                         Button(
-                            onClick = { onNavigateToAppointment(vehicle.id) },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyLight),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) {
-                            Icon(Icons.Default.Event, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Randevu Al", color = CarvoCardSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-
-                        Button(
                             onClick = onNavigateToContract,
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.2f).height(48.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Icon(Icons.Default.Description, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -308,6 +779,80 @@ fun VehicleDetailScreen(
                         fontSize = 11.sp,
                         color = CarvoTextSecondary
                     )
+                }
+            }
+
+            // 2.05 360° İÇ & DIŞ VİDEO TURU KARTI
+            val extTourResolved = NetworkConfig.resolveMediaUrl(tours360?.exteriorVideoUrl)
+            val intTourResolved = NetworkConfig.resolveMediaUrl(tours360?.interiorVideoUrl)
+            if (!extTourResolved.isNullOrBlank() || !intTourResolved.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 12.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarvoNavyPrimary),
+                    border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.7f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Videocam,
+                                contentDescription = null,
+                                tint = CarvoGoldAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "360° Sanal Video Turu",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.5.sp
+                                )
+                                Text(
+                                    text = "Aracın dışını ve kabin içini video turuyla yakından inceleyin",
+                                    color = CarvoGoldLight.copy(alpha = 0.85f),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (!extTourResolved.isNullOrBlank()) {
+                                Button(
+                                    onClick = { activeTourVideo = "360° Dış Video Turu" to extTourResolved },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("360° Dış Tur", color = CarvoNavyDark, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                }
+                            }
+                            if (!intTourResolved.isNullOrBlank()) {
+                                OutlinedButton(
+                                    onClick = { activeTourVideo = "360° İç Video Turu" to intTourResolved },
+                                    border = BorderStroke(1.2.dp, CarvoGoldAccent),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("360° İç Tur", color = CarvoGoldLight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -476,8 +1021,8 @@ fun VehicleDetailScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 5. YETKİLİ DANIŞMAN KARTI
-            if (assignedConsultant != null) {
+            // 5. YETKİLİ DANIŞMAN KARTI (Danışmanın kendi ekranında gizli; Müşteri & Admin için görünür)
+            if (assignedConsultant != null && !isConsultant) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(16.dp),

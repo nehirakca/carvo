@@ -3,10 +3,13 @@ package com.example.carvo.ui.screens.consultant
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.MediaController
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,6 +89,13 @@ fun ConsultantAddListingScreen(
     var mediaSource by remember { mutableStateOf<String?>(null) } // "CAMERA_LIVE" | "GALLERY_PICKER"
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
+    // 360° İç & Dış Video Turu
+    var exteriorVideoUri by remember { mutableStateOf<String?>(null) }
+    var interiorVideoUri by remember { mutableStateOf<String?>(null) }
+    var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingVideoTarget by remember { mutableStateOf("EXTERIOR") }
+    var previewVideo by remember { mutableStateOf<Pair<String, String>?>(null) }
+
     // Araç Konumu (GPS) Alanları
     var locationCity by remember { mutableStateOf("") }
     var locationDistrict by remember { mutableStateOf("") }
@@ -94,10 +104,41 @@ fun ConsultantAddListingScreen(
     var locationLng by remember { mutableStateOf<Double?>(null) }
     var isFetchingLocation by remember { mutableStateOf(false) }
 
-    // Gönderim Durumu
+    // Gönderim Durumu & Zorunlu Alan Doğrulaması
     var isSubmitting by remember { mutableStateOf(false) }
+    var showStep1Errors by remember { mutableStateOf(false) }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var successMessage by remember { mutableStateOf("İlanınız yönetici onayına gönderildi") }
+
+    val isPlateInvalid = plate.trim().isBlank()
+    val isBrandInvalid = brand.trim().isBlank()
+    val isModelInvalid = seriesModel.trim().isBlank()
+    val parsedYearVal = year.trim().toIntOrNull()
+    val isYearInvalid = parsedYearVal == null || parsedYearVal !in 1950..2030
+    val parsedPriceVal = price.trim().toDoubleOrNull()
+    val isPriceInvalid = parsedPriceVal == null || parsedPriceVal <= 0.0
+
+    fun validateStep1(showToast: Boolean = true): Boolean {
+        val missing = mutableListOf<String>()
+        if (isPlateInvalid) missing.add("Plaka")
+        if (isBrandInvalid) missing.add("Marka")
+        if (isModelInvalid) missing.add("Seri / Model")
+        if (isYearInvalid) missing.add("Yıl")
+        if (isPriceInvalid) missing.add("Satış Fiyatı")
+
+        if (missing.isNotEmpty()) {
+            showStep1Errors = true
+            if (showToast) {
+                Toast.makeText(
+                    context,
+                    "Zorunlu (*) alanları doldurun: ${missing.joinToString(", ")}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return false
+        }
+        return true
+    }
 
     fun fetchGpsLocation(silent: Boolean = false) {
         scope.launch {
@@ -195,6 +236,111 @@ fun ConsultantAddListingScreen(
         }
     }
 
+    // 360° Video Seçiciler (Galeri + Kamera Video Kaydı)
+    val exteriorVideoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            exteriorVideoUri = uri.toString()
+            Toast.makeText(context, "360° Dış video turu eklendi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val interiorVideoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            interiorVideoUri = uri.toString()
+            Toast.makeText(context, "360° İç video turu eklendi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val captureVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CaptureVideo()
+    ) { success ->
+        val uri = pendingVideoUri
+        if (success && uri != null) {
+            if (pendingVideoTarget == "INTERIOR") {
+                interiorVideoUri = uri.toString()
+                Toast.makeText(context, "360° İç video turu kaydedildi", Toast.LENGTH_SHORT).show()
+            } else {
+                exteriorVideoUri = uri.toString()
+                Toast.makeText(context, "360° Dış video turu kaydedildi", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun launchVideoCaptureNow(target: String) {
+        try {
+            pendingVideoTarget = target
+            val (uri, _) = PhotoHelper.createTempCameraVideoUri(context, target.lowercase())
+            pendingVideoUri = uri
+            captureVideoLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, "Video kamerası açılamadı: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val videoCameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchVideoCaptureNow(pendingVideoTarget)
+        } else {
+            Toast.makeText(context, "360° video kaydı için Kamera izni gereklidir.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 360° Video Önizleme Diyaloğu
+    previewVideo?.let { (videoTitle, uriStr) ->
+        AlertDialog(
+            onDismissRequest = { previewVideo = null },
+            containerColor = CarvoNavyDark,
+            title = {
+                Text(
+                    text = videoTitle,
+                    color = CarvoGoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(230.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                val controller = MediaController(ctx)
+                                controller.setAnchorView(this)
+                                setMediaController(controller)
+                                setVideoURI(Uri.parse(uriStr))
+                                setOnPreparedListener { mp ->
+                                    mp.isLooping = true
+                                    start()
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { previewVideo = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent)
+                ) {
+                    Text("Kapat", color = CarvoNavyDark, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     if (showSuccessDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -240,13 +386,12 @@ fun ConsultantAddListingScreen(
     }
 
     fun submitListing() {
-        val parsedPrice = price.toDoubleOrNull()
-        val parsedYear = year.toIntOrNull()
-        if (plate.isBlank() || brand.isBlank() || seriesModel.isBlank() || parsedPrice == null || parsedPrice <= 0 || parsedYear == null) {
-            Toast.makeText(context, "Plaka, marka, model, yıl ve geçerli fiyat zorunludur.", Toast.LENGTH_LONG).show()
+        if (!validateStep1(showToast = true)) {
             currentStep = 1
             return
         }
+        val parsedPrice = price.trim().toDouble()
+        val parsedYear = year.trim().toInt()
 
         val resolvedCity = locationCity.trim().ifBlank { "İstanbul" }
         val resolvedDistrict = locationDistrict.trim().ifBlank { "Maslak" }
@@ -288,10 +433,13 @@ fun ConsultantAddListingScreen(
             context = context,
             request = request,
             photoUris = photos.toList(),
-            selectedCoverIndex = selectedCoverIndex
+            selectedCoverIndex = selectedCoverIndex,
+            exteriorVideoUri = exteriorVideoUri,
+            interiorVideoUri = interiorVideoUri
         ) { success, msg ->
             isSubmitting = false
             if (success) {
+                viewModel.fetchVehicles()
                 successMessage = msg
                 showSuccessDialog = true
             } else {
@@ -305,19 +453,12 @@ fun ConsultantAddListingScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Akıllı İlan Girişi",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Adım $currentStep / 3 • Yönetici Onayına Gönderilir",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        text = "Akıllı İlan Girişi",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
@@ -334,10 +475,16 @@ fun ConsultantAddListingScreen(
                 .padding(innerPadding)
                 .background(CarvoBackground)
         ) {
-            // Adım Göstergesi
+            // Adım Göstergesi (Zorunlu * alanlar dolmadan 2. veya 3. adıma geçiş engellenir)
             StepIndicatorBar(
                 currentStep = currentStep,
-                onSelectStep = { currentStep = it }
+                onSelectStep = { targetStep ->
+                    if (targetStep > 1 && !validateStep1(showToast = true)) {
+                        currentStep = 1
+                    } else {
+                        currentStep = targetStep
+                    }
+                }
             )
 
             Column(
@@ -372,6 +519,10 @@ fun ConsultantAddListingScreen(
                                         onValueChange = { plate = it.uppercase() },
                                         label = { Text("Plaka *") },
                                         placeholder = { Text("34 CRV 2026") },
+                                        isError = showStep1Errors && isPlateInvalid,
+                                        supportingText = if (showStep1Errors && isPlateInvalid) {
+                                            { Text("Plaka zorunludur", fontSize = 10.sp) }
+                                        } else null,
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -390,6 +541,10 @@ fun ConsultantAddListingScreen(
                                         onValueChange = { brand = it },
                                         label = { Text("Marka *") },
                                         placeholder = { Text("BMW") },
+                                        isError = showStep1Errors && isBrandInvalid,
+                                        supportingText = if (showStep1Errors && isBrandInvalid) {
+                                            { Text("Marka zorunludur", fontSize = 10.sp) }
+                                        } else null,
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -398,6 +553,10 @@ fun ConsultantAddListingScreen(
                                         onValueChange = { seriesModel = it },
                                         label = { Text("Seri / Model *") },
                                         placeholder = { Text("320i M Sport") },
+                                        isError = showStep1Errors && isModelInvalid,
+                                        supportingText = if (showStep1Errors && isModelInvalid) {
+                                            { Text("Model zorunludur", fontSize = 10.sp) }
+                                        } else null,
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -408,6 +567,10 @@ fun ConsultantAddListingScreen(
                                         value = year,
                                         onValueChange = { year = it.filter { ch -> ch.isDigit() }.take(4) },
                                         label = { Text("Yıl *") },
+                                        isError = showStep1Errors && isYearInvalid,
+                                        supportingText = if (showStep1Errors && isYearInvalid) {
+                                            { Text("Geçerli yıl girin", fontSize = 10.sp) }
+                                        } else null,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
@@ -427,6 +590,10 @@ fun ConsultantAddListingScreen(
                                     onValueChange = { price = it.filter { ch -> ch.isDigit() } },
                                     label = { Text("Satış Fiyatı (₺) *") },
                                     placeholder = { Text("1850000") },
+                                    isError = showStep1Errors && isPriceInvalid,
+                                    supportingText = if (showStep1Errors && isPriceInvalid) {
+                                        { Text("Geçerli bir satış fiyatı girin", fontSize = 10.sp) }
+                                    } else null,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null, tint = CarvoGoldAccent) },
                                     singleLine = true,
@@ -704,6 +871,103 @@ fun ConsultantAddListingScreen(
                             }
                         }
 
+                        // 360° İÇ & DIŞ VİDEO TURU KARTI
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = CarvoCardSurface,
+                            border = BorderStroke(1.2.dp, CarvoGoldAccent.copy(alpha = 0.7f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = CarvoNavyPrimary,
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Videocam,
+                                                contentDescription = null,
+                                                tint = CarvoGoldAccent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "360° İç & Dış Video Turu",
+                                            color = CarvoNavyPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp
+                                        )
+                                        Text(
+                                            text = "Müşterilerin aracı detaylı incelemesi için 360° dış ve kabin içi tur videosu ekleyin (maks. 55 MB).",
+                                            color = CarvoTextSecondary,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = CarvoDivider)
+
+                                // 1. 360° DIŞ VİDEO TURU
+                                Tour360VideoPickerSlot(
+                                    title = "360° Dış Video Turu",
+                                    subtitle = "Araç etrafında tam tur yürüyüş videosu",
+                                    selectedUri = exteriorVideoUri,
+                                    selectedLabel = exteriorVideoUri?.let { PhotoHelper.getVideoLabel(context, it) },
+                                    onRecordVideo = {
+                                        val hasCam = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.CAMERA
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasCam) {
+                                            launchVideoCaptureNow("EXTERIOR")
+                                        } else {
+                                            pendingVideoTarget = "EXTERIOR"
+                                            videoCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    },
+                                    onPickFromGallery = { exteriorVideoPicker.launch("video/*") },
+                                    onPreview = {
+                                        exteriorVideoUri?.let { previewVideo = "360° Dış Video Turu" to it }
+                                    },
+                                    onRemove = { exteriorVideoUri = null }
+                                )
+
+                                HorizontalDivider(color = CarvoDivider)
+
+                                // 2. 360° İÇ VİDEO TURU
+                                Tour360VideoPickerSlot(
+                                    title = "360° İç Video Turu",
+                                    subtitle = "Kokpit, ön-arka koltuklar ve bagaj 360° videosu",
+                                    selectedUri = interiorVideoUri,
+                                    selectedLabel = interiorVideoUri?.let { PhotoHelper.getVideoLabel(context, it) },
+                                    onRecordVideo = {
+                                        val hasCam = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.CAMERA
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasCam) {
+                                            launchVideoCaptureNow("INTERIOR")
+                                        } else {
+                                            pendingVideoTarget = "INTERIOR"
+                                            videoCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    },
+                                    onPickFromGallery = { interiorVideoPicker.launch("video/*") },
+                                    onPreview = {
+                                        interiorVideoUri?.let { previewVideo = "360° İç Video Turu" to it }
+                                    },
+                                    onRemove = { interiorVideoUri = null }
+                                )
+                            }
+                        }
+
                         // ARAÇ KONUMU (GPS) KARTI
                         val locationCardActive = mediaSource != null || locationCity.isNotBlank() || locationLat != null
                         Surface(
@@ -908,6 +1172,14 @@ fun ConsultantAddListingScreen(
                                     SummaryInfoLine("Açık Adres", locationAddress)
                                 }
                                 SummaryInfoLine("Fotoğraf Sayısı", "${photos.size} adet (${mediaSource ?: "GALLERY_PICKER"})")
+                                SummaryInfoLine(
+                                    "360° Dış Video Turu",
+                                    if (exteriorVideoUri != null) "Eklendi ✓" else "Eklenmedi"
+                                )
+                                SummaryInfoLine(
+                                    "360° İç Video Turu",
+                                    if (interiorVideoUri != null) "Eklendi ✓" else "Eklenmedi"
+                                )
                                 if (locationLat != null && locationLng != null) {
                                     Text(
                                         text = "GPS Koordinatları: ${String.format(Locale.US, "%.5f", locationLat)}, ${String.format(Locale.US, "%.5f", locationLng)}",
@@ -948,11 +1220,10 @@ fun ConsultantAddListingScreen(
                     if (currentStep < 3) {
                         Button(
                             onClick = {
-                                if (currentStep == 1 && (plate.isBlank() || brand.isBlank() || seriesModel.isBlank() || price.isBlank())) {
-                                    Toast.makeText(context, "Plaka, marka, model ve fiyat alanlarını doldurun.", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    currentStep++
+                                if (currentStep == 1 && !validateStep1(showToast = true)) {
+                                    return@Button
                                 }
+                                currentStep++
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
                             modifier = Modifier
@@ -996,7 +1267,7 @@ private fun StepIndicatorBar(
     currentStep: Int,
     onSelectStep: (Int) -> Unit
 ) {
-    val labels = listOf("1. Araç", "2. Foto & GPS", "3. Onaya Gönder")
+    val labels = listOf("1. Araç", "2. Medya & GPS", "3. Onaya Gönder")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1074,5 +1345,130 @@ private fun SummaryInfoLine(label: String, value: String) {
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@Composable
+private fun Tour360VideoPickerSlot(
+    title: String,
+    subtitle: String,
+    selectedUri: String?,
+    selectedLabel: String?,
+    onRecordVideo: () -> Unit,
+    onPickFromGallery: () -> Unit,
+    onPreview: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp
+                )
+                Text(
+                    text = subtitle,
+                    color = CarvoTextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            if (selectedUri != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFE8F5E9)
+                ) {
+                    Text(
+                        text = "Hazır",
+                        color = CarvoSuccessGreen,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+
+        if (selectedUri == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onRecordVideo,
+                    colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Videocam, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Video Çek", color = CarvoCardSurface, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onPickFromGallery,
+                    border = BorderStroke(1.2.dp, CarvoGoldAccent),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Galeriden Seç", color = CarvoNavyPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = CarvoBackground,
+                border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayCircleFilled,
+                        contentDescription = null,
+                        tint = CarvoGoldAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = selectedLabel ?: "360° Video Seçildi",
+                        color = CarvoNavyPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1
+                    )
+                    TextButton(
+                        onClick = onPreview,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("İzle", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Kaldır",
+                            tint = Color(0xFFC62828),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

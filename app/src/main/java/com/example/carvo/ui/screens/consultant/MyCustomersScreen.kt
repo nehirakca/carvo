@@ -59,6 +59,7 @@ fun MyCustomersScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("ALL") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var customerPendingDelete by remember { mutableStateOf<Customer?>(null) }
     var isExportingExcel by remember { mutableStateOf(false) }
     var exportedExcelFile by remember { mutableStateOf<ExportedFileResult?>(null) }
 
@@ -66,17 +67,26 @@ fun MyCustomersScreen(
         consultantViewModel.fetchCustomers()
     }
 
-    val typeFilters = listOf(
-        "ALL" to "Tümü",
-        "BUYER" to "Alıcı",
-        "SELLER" to "Satıcı",
-        "TRADE_IN" to "Takas",
-        "FLEET" to "Filo"
-    )
+    val archivedCount = remember(customers) { customers.count { it.isArchived } }
+
+    val typeFilters = remember(archivedCount) {
+        listOf(
+            "ALL" to "Tümü",
+            "BUYER" to "Alıcı",
+            "SELLER" to "Satıcı",
+            "TRADE_IN" to "Takas",
+            "FLEET" to "Filo",
+            "ARCHIVED" to if (archivedCount > 0) "Arşiv ($archivedCount)" else "Arşiv"
+        )
+    }
 
     val filteredCustomers = remember(customers, searchQuery, selectedType) {
         customers.filter { c ->
-            val matchType = selectedType == "ALL" || c.customerType.equals(selectedType, ignoreCase = true)
+            val matchType = when (selectedType) {
+                "ARCHIVED" -> c.isArchived
+                "ALL" -> !c.isArchived
+                else -> !c.isArchived && c.customerType.equals(selectedType, ignoreCase = true)
+            }
             val q = searchQuery.trim().lowercase()
             val matchSearch = q.isEmpty() ||
                 c.fullName.lowercase().contains(q) ||
@@ -94,6 +104,55 @@ fun MyCustomersScreen(
                 consultantViewModel.createCustomer(req) { success, msg ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     if (success) showAddDialog = false
+                }
+            }
+        )
+    }
+
+    customerPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { customerPendingDelete = null },
+            containerColor = CarvoCardSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.DeleteForever,
+                    contentDescription = null,
+                    tint = Color(0xFFC62828),
+                    modifier = Modifier.size(34.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Müşteriyi Sil",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "${target.fullName} kaydını kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.",
+                    color = CarvoTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val idToDelete = target.id
+                        customerPendingDelete = null
+                        consultantViewModel.deleteCustomer(idToDelete) { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
+                ) {
+                    Text("Evet, Sil", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { customerPendingDelete = null }) {
+                    Text("Vazgeç", color = CarvoTextSecondary)
                 }
             }
         )
@@ -158,19 +217,12 @@ fun MyCustomersScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Müşterilerim",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "KVKK İzole • Sadece Size Bağlı Kayıtlar",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        text = "Müşterilerim",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
@@ -336,14 +388,22 @@ fun MyCustomersScreen(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Size kayıtlı müşteri bulunamadı",
+                                text = if (selectedType == "ARCHIVED") {
+                                    "Arşivlenmiş müşteriniz henüz yok"
+                                } else {
+                                    "Size kayıtlı aktif müşteri bulunamadı"
+                                },
                                 color = CarvoNavyPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Sağ alttaki 'Yeni Müşteri' butonu ile kişisel CRM kaydınızı ekleyebilirsiniz.",
+                                text = if (selectedType == "ARCHIVED") {
+                                    "Satışı tamamlanan müşteriler otomatik olarak bu Arşiv sekmesine düşer."
+                                } else {
+                                    "Sağ alttaki 'Yeni Müşteri' butonu ile kişisel CRM kaydınızı ekleyebilirsiniz."
+                                },
                                 color = CarvoTextSecondary,
                                 fontSize = 12.sp
                             )
@@ -362,22 +422,16 @@ fun MyCustomersScreen(
                                     val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${customer.phone}"))
                                     context.startActivity(dial)
                                 },
-                                onNextStage = { nextStatus ->
+                                onSelectStage = { chosenStatus ->
                                     consultantViewModel.updateCustomer(
                                         customerId = customer.id,
-                                        leadStatus = nextStatus
-                                    ) { _, msg ->
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        leadStatus = chosenStatus
+                                    ) { ok, msg ->
+                                        if (ok) viewModel.fetchVehicles()
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     }
                                 },
-                                onArchive = {
-                                    consultantViewModel.updateCustomer(
-                                        customerId = customer.id,
-                                        isArchived = true
-                                    ) { _, msg ->
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                                onDelete = { customerPendingDelete = customer }
                             )
                         }
                     }
@@ -391,9 +445,19 @@ fun MyCustomersScreen(
 private fun ConsultantCustomerCard(
     customer: Customer,
     onCall: () -> Unit,
-    onNextStage: (String) -> Unit,
-    onArchive: () -> Unit
+    onSelectStage: (String) -> Unit,
+    onDelete: () -> Unit
 ) {
+    var showStageMenu by remember { mutableStateOf(false) }
+
+    val stageOptions = listOf(
+        "POTENTIAL" to "Potansiyel",
+        "CREDIT_STAGE" to "Kredi Aşaması",
+        "NEGOTIATION" to "Pazarlıkta",
+        "DEPOSIT_PAID" to "Kapora Alındı",
+        "CLOSED" to "Satış Yapıldı (Arşivle)"
+    )
+
     val typeLabel = when (customer.customerType.uppercase()) {
         "BUYER" -> "Alıcı"
         "SELLER" -> "Satıcı"
@@ -402,12 +466,13 @@ private fun ConsultantCustomerCard(
         else -> customer.customerType
     }
 
-    val (stageLabel, stageBg, stageFg, nextStage) = when (customer.leadStatus.uppercase()) {
-        "POTENTIAL" -> Quad("Potansiyel", Color(0xFFE3F2FD), Color(0xFF1565C0), "CREDIT_STAGE")
-        "CREDIT_STAGE" -> Quad("Kredi Aşaması", Color(0xFFFFF8E1), Color(0xFFF57F17), "NEGOTIATION")
-        "NEGOTIATION" -> Quad("Pazarlıkta", Color(0xFFFFF3E0), Color(0xFFE65100), "CLOSED")
-        "CLOSED" -> Quad("Kapatıldı", Color(0xFFE8F5E9), Color(0xFF2E7D32), "POTENTIAL")
-        else -> Quad(customer.leadStatus, CarvoBackground, CarvoTextPrimary, "POTENTIAL")
+    val (stageLabel, stageBg, stageFg) = when (customer.leadStatus.uppercase()) {
+        "POTENTIAL" -> Triple("Potansiyel", Color(0xFFE3F2FD), Color(0xFF1565C0))
+        "CREDIT_STAGE" -> Triple("Kredi Aşaması", Color(0xFFFFF8E1), Color(0xFFF57F17))
+        "NEGOTIATION" -> Triple("Pazarlıkta", Color(0xFFFFF3E0), Color(0xFFE65100))
+        "DEPOSIT_PAID" -> Triple("Kapora Alındı", Color(0xFFF3E5F5), Color(0xFF6A1B9A))
+        "CLOSED", "CLOSED_WON" -> Triple("Satış Yapıldı", Color(0xFFE8F5E9), Color(0xFF2E7D32))
+        else -> Triple(customer.leadStatus, CarvoBackground, CarvoTextPrimary)
     }
 
     Card(
@@ -475,7 +540,7 @@ private fun ConsultantCustomerCard(
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = stageBg,
-                        modifier = Modifier.clickable { onNextStage(nextStage) }
+                        modifier = Modifier.clickable { showStageMenu = true }
                     ) {
                         Text(
                             text = stageLabel,
@@ -549,27 +614,77 @@ private fun ConsultantCustomerCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onCall) {
-                    Icon(Icons.Default.Call, contentDescription = null, tint = CarvoSuccessGreen, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Ara", color = CarvoSuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onCall) {
+                        Icon(Icons.Default.Call, contentDescription = null, tint = CarvoSuccessGreen, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Ara", color = CarvoSuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = onDelete) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Sil", tint = Color(0xFFC62828), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Sil", color = Color(0xFFC62828), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                TextButton(onClick = { onNextStage(nextStage) }) {
-                    Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Aşama İlerlet", color = CarvoNavyPrimary, fontSize = 12.sp)
-                }
-                TextButton(onClick = onArchive) {
-                    Icon(Icons.Default.Archive, contentDescription = null, tint = CarvoTextSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Arşivle", color = CarvoTextSecondary, fontSize = 12.sp)
+
+                Box {
+                    FilledTonalButton(
+                        onClick = { showStageMenu = true },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = CarvoNavyPrimary.copy(alpha = 0.08f),
+                            contentColor = CarvoNavyPrimary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Aşama Seç", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
+                    }
+
+                    DropdownMenu(
+                        expanded = showStageMenu,
+                        onDismissRequest = { showStageMenu = false }
+                    ) {
+                        stageOptions.forEach { (code, label) ->
+                            val isCurrent = customer.leadStatus.equals(code, ignoreCase = true) ||
+                                (code == "CLOSED" && customer.leadStatus.equals("CLOSED_WON", ignoreCase = true))
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (code == "CLOSED") Color(0xFF2E7D32) else CarvoNavyPrimary
+                                        )
+                                        if (isCurrent) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = CarvoGoldAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    showStageMenu = false
+                                    if (!isCurrent) {
+                                        onSelectStage(code)
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun AddConsultantCustomerDialog(

@@ -217,6 +217,53 @@ internal fun NavMessagesChatIcon(selected: Boolean, tint: Color) {
     }
 }
 
+@Composable
+internal fun NavPortfolioCarIcon(selected: Boolean, tint: Color) {
+    Canvas(modifier = Modifier.size(23.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.55.dp.toPx()
+
+        val body = Path().apply {
+            moveTo(w * 0.24f, h * 0.22f)
+            lineTo(w * 0.76f, h * 0.22f)
+            lineTo(w * 0.86f, h * 0.48f)
+            lineTo(w * 0.92f, h * 0.54f)
+            lineTo(w * 0.92f, h * 0.76f)
+            lineTo(w * 0.08f, h * 0.76f)
+            lineTo(w * 0.08f, h * 0.54f)
+            lineTo(w * 0.14f, h * 0.48f)
+            close()
+        }
+
+        if (selected) {
+            drawPath(body, color = tint)
+            // Tekerlekler
+            drawRoundRect(tint, Offset(w * 0.14f, h * 0.74f), Size(w * 0.16f, h * 0.14f), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+            drawRoundRect(tint, Offset(w * 0.70f, h * 0.74f), Size(w * 0.16f, h * 0.14f), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+            // Ön cam kesimi (lacivert)
+            val glass = Path().apply {
+                moveTo(w * 0.28f, h * 0.29f)
+                lineTo(w * 0.72f, h * 0.29f)
+                lineTo(w * 0.78f, h * 0.47f)
+                lineTo(w * 0.22f, h * 0.47f)
+                close()
+            }
+            drawPath(glass, color = CarvoNavyDark)
+            // Farlar
+            drawCircle(CarvoNavyDark, radius = 1.6.dp.toPx(), center = Offset(w * 0.24f, h * 0.62f))
+            drawCircle(CarvoNavyDark, radius = 1.6.dp.toPx(), center = Offset(w * 0.76f, h * 0.62f))
+        } else {
+            drawPath(body, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawLine(tint, Offset(w * 0.15f, h * 0.48f), Offset(w * 0.85f, h * 0.48f), strokeWidth = sw)
+            drawLine(tint, Offset(w * 0.20f, h * 0.76f), Offset(w * 0.20f, h * 0.86f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.80f, h * 0.76f), Offset(w * 0.80f, h * 0.86f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+            drawCircle(tint, radius = 1.3.dp.toPx(), center = Offset(w * 0.25f, h * 0.62f))
+            drawCircle(tint, radius = 1.3.dp.toPx(), center = Offset(w * 0.75f, h * 0.62f))
+        }
+    }
+}
+
 // ============================================================================
 // ORTAK ARAÇ ÇİZİM YARDIMCILARI (Önden Görünüm & Yandan Görünüm)
 // ============================================================================

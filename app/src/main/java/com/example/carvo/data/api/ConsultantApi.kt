@@ -10,11 +10,17 @@ import com.example.carvo.data.model.ConsultantPerformanceReport
 import com.example.carvo.data.model.ConsultantVehicle
 import com.example.carvo.data.model.CreateCustomerRequest
 import com.example.carvo.data.model.Customer
+import com.example.carvo.data.model.LiveMarketAnalyticsResponse
+import com.example.carvo.data.model.LiveSalesAnalyticsResponse
 import com.example.carvo.data.model.UpdateConsultantAppointmentRequest
 import com.example.carvo.data.model.UpdateConsultantCustomerRequest
+import com.example.carvo.data.model.UpdateConsultantVehicleRequest
+import com.example.carvo.data.model.UploadedVideoResponse
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -42,11 +48,23 @@ interface ConsultantApi {
         @Body request: ConsultantCreateVehicleRequest
     ): ApiResponse<ConsultantVehicle>
 
+    @PATCH("consultant/vehicles/{id}")
+    suspend fun updateVehicle(
+        @Path("id") id: String,
+        @Body request: UpdateConsultantVehicleRequest
+    ): ApiResponse<ConsultantVehicle>
+
+    @DELETE("consultant/vehicles/{id}")
+    suspend fun deleteVehicle(
+        @Path("id") id: String
+    ): ApiResponse<Map<String, Any>>
+
     @GET("consultant/customers")
     suspend fun getCustomers(
         @Query("search") search: String? = null,
         @Query("customer_type") customerType: String? = null,
-        @Query("lead_status") leadStatus: String? = null
+        @Query("lead_status") leadStatus: String? = null,
+        @Query("archived") archived: String? = null
     ): ApiResponse<List<Customer>>
 
     @POST("consultant/customers")
@@ -59,6 +77,11 @@ interface ConsultantApi {
         @Path("id") id: String,
         @Body request: UpdateConsultantCustomerRequest
     ): ApiResponse<Customer>
+
+    @DELETE("consultant/customers/{id}")
+    suspend fun deleteCustomer(
+        @Path("id") id: String
+    ): ApiResponse<Map<String, Any>>
 
     @GET("consultant/appointments")
     suspend fun getAppointments(
@@ -101,4 +124,23 @@ interface ConsultantApi {
     suspend fun exportVehiclesExcel(
         @Query("scope") scope: String = "ALL"
     ): Response<ResponseBody>
+
+    @GET("consultant/analytics/sales")
+    suspend fun getLiveSalesAnalytics(
+        @Query("branch") branch: String = "ALL",
+        @Query("month") month: String = "ALL"
+    ): ApiResponse<LiveSalesAnalyticsResponse>
+
+    @GET("consultant/analytics/market")
+    suspend fun getLiveMarketAnalytics(
+        @Query("model") model: String = "ALL",
+        @Query("region") region: String = "Tüm Türkiye",
+        @Query("months") months: Int = 6
+    ): ApiResponse<LiveMarketAnalyticsResponse>
+
+    @POST("consultant/upload-video")
+    suspend fun uploadVideo(
+        @Query("tour_type") tourType: String,
+        @Body videoBody: RequestBody
+    ): ApiResponse<UploadedVideoResponse>
 }

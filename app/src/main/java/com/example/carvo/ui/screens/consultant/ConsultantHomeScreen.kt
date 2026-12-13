@@ -13,8 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,7 +46,7 @@ private data class ConsultantBottomNavTab(
 
 /**
  * Satış Danışmanı alt gezinme çubuğu — 5 Sekme:
- * Ana Sayfa, Favoriler, Raporlarım, Mesajlarım, Profil.
+ * Ana Sayfa, Portföyüm, Raporlarım, Mesajlarım, Profil.
  */
 @Composable
 internal fun ConsultantBottomBar(
@@ -59,7 +57,7 @@ internal fun ConsultantBottomBar(
 ) {
     val tabs = listOf(
         ConsultantBottomNavTab(Screen.Home.route, "Ana Sayfa"),
-        ConsultantBottomNavTab(Screen.Favorites.route, "Favoriler"),
+        ConsultantBottomNavTab(Screen.Portfolio.route, "Portföyüm"),
         ConsultantBottomNavTab(Screen.Reports.route, "Raporlarım"),
         ConsultantBottomNavTab(Screen.Messages.route, "Mesajlarım"),
         ConsultantBottomNavTab(Screen.Profile.route, "Profil")
@@ -97,7 +95,7 @@ internal fun ConsultantBottomBar(
                         Box(modifier = Modifier.padding(top = 2.dp, end = 2.dp)) {
                             when (tab.route) {
                                 Screen.Home.route -> NavHomeIcon(selected = selected, tint = iconTint)
-                                Screen.Favorites.route -> NavFavoritesStarIcon(selected = selected, tint = iconTint)
+                                Screen.Portfolio.route -> NavPortfolioCarIcon(selected = selected, tint = iconTint)
                                 Screen.Reports.route -> NavReportsChartIcon(selected = selected, tint = iconTint)
                                 Screen.Messages.route -> NavMessagesChatIcon(selected = selected, tint = iconTint)
                                 else -> NavProfileUserIcon(selected = selected, tint = iconTint)
@@ -423,7 +421,7 @@ fun ConsultantHomeScreen(
                         VehicleLookupMockupIcon()
                     }
 
-                    // Platformlar Kartı (sahibinden • arabam.com • Carvo)
+                    // Platformlar Kartı (sahibinden • arabam.com)
                     Card(
                         modifier = Modifier
                             .weight(2f)
@@ -463,7 +461,7 @@ fun ConsultantHomeScreen(
                                     }
                                 )
                                 PlatformMiniBadge(
-                                    label = "arabam",
+                                    label = "arabam.com",
                                     bgColor = Color(0xFFD9232E),
                                     content = {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -475,27 +473,6 @@ fun ConsultantHomeScreen(
                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.arabam.com"))
                                         runCatching { context.startActivity(intent) }
                                     }
-                                )
-                                PlatformMiniBadge(
-                                    label = "Carvo",
-                                    bgColor = CarvoNavyDark,
-                                    content = {
-                                        Icon(
-                                            imageVector = Icons.Default.DirectionsCar,
-                                            contentDescription = "Carvo",
-                                            tint = CarvoGoldAccent,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    },
-                                    onClick = { onNavigate(Screen.Portfolio.route) }
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = CarvoTextSecondary,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clickable { onNavigate(Screen.Portfolio.route) }
                                 )
                             }
                         }
@@ -561,7 +538,7 @@ fun ConsultantHomeScreen(
                     }
                 }
 
-                // SATIR 4: Randevularım • Satış Analizi • Araç Portföyüm
+                // SATIR 4: Randevularım • Satış Analizi (2 Geniş Kart)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -570,7 +547,7 @@ fun ConsultantHomeScreen(
                         title = "Randevularım",
                         modifier = Modifier
                             .weight(1f)
-                            .height(102.dp),
+                            .height(94.dp),
                         onClick = { onNavigate(Screen.ManageAppointments.route) }
                     ) {
                         AppointmentsMockupIcon()
@@ -579,19 +556,10 @@ fun ConsultantHomeScreen(
                         title = "Satış Analizi",
                         modifier = Modifier
                             .weight(1f)
-                            .height(102.dp),
+                            .height(94.dp),
                         onClick = { onNavigate(Screen.SalesAnalysis.route) }
                     ) {
                         SalesAnalysisMockupIcon()
-                    }
-                    CustomIconTile(
-                        title = "Araç Portföyüm",
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(102.dp),
-                        onClick = { onNavigate(Screen.Portfolio.route) }
-                    ) {
-                        PortfolioMockupIcon()
                     }
                 }
 

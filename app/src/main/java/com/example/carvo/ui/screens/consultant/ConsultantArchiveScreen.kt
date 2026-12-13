@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -43,6 +44,7 @@ import java.util.Locale
  * 3 Sekme (Araçlar, Sözleşmeler, Müşteriler) + Excel (.xlsx) & Tekil PDF dışa aktarma
  * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsultantArchiveScreen(
     viewModel: CarvoViewModel,
@@ -152,11 +154,25 @@ fun ConsultantArchiveScreen(
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
-            ConsultantCurvedHeader(
-                title = "Arşiv",
-                titleColor = Color.White,
-                onNavigateBack = onNavigateBack,
-                trailingContent = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Arşiv",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Geri",
+                            tint = CarvoCardSurface
+                        )
+                    }
+                },
+                actions = {
                     Button(
                         onClick = {
                             if (!isExportingExcel) {
@@ -183,21 +199,23 @@ fun ConsultantArchiveScreen(
                             contentColor = CarvoNavyDark
                         ),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(end = 8.dp)
                     ) {
                         if (isExportingExcel) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier.size(14.dp),
                                 strokeWidth = 2.dp,
                                 color = CarvoNavyDark
                             )
                         } else {
-                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Excel", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Excel'e Aktar", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         }
     ) { innerPadding ->

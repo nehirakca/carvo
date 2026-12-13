@@ -11,10 +11,12 @@ import com.example.carvo.data.model.CustomerDashboardSummary
 import com.example.carvo.data.model.DirectMessageItem
 import com.example.carvo.data.model.FavoriteToggleRequest
 import com.example.carvo.data.model.FavoriteToggleResponse
+import com.example.carvo.data.model.LiveMarketAnalyticsResponse
 import com.example.carvo.data.model.MessageThreadDetailResponse
 import com.example.carvo.data.model.MessageThreadsResponse
 import com.example.carvo.data.model.SendDirectMessageRequest
 import com.example.carvo.data.model.UnreadCountResponse
+import com.example.carvo.data.model.VehicleTours360Response
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
@@ -101,4 +103,16 @@ interface CustomerApi {
 
     @GET("messages/unread-count")
     suspend fun getUnreadMessagesCount(): ApiResponse<UnreadCountResponse>
+
+    @GET("customer/analytics/market")
+    suspend fun getLiveMarketAnalytics(
+        @Query("model") model: String = "ALL",
+        @Query("region") region: String = "Tüm Türkiye",
+        @Query("months") months: Int = 6
+    ): ApiResponse<LiveMarketAnalyticsResponse>
+
+    @GET("customer/vehicles/{id}/tours")
+    suspend fun getVehicleTours(
+        @Path("id") id: String
+    ): ApiResponse<VehicleTours360Response>
 }

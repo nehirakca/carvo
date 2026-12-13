@@ -70,19 +70,12 @@ fun ConsultantAppointmentsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Randevularım",
-                            color = CarvoCardSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Kronolojik Test Sürüşü, Ekspertiz & Teslimat Takvimi",
-                            color = CarvoGoldLight,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        text = "Randevularım",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
