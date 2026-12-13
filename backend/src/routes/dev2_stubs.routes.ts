@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { sendSuccess, sendError } from '../utils/response';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, optionalAuth } from '../middleware/auth';
 import { exportArchiveExcel, exportArchivePdf } from '../utils/archiveExport';
+import { handleAdvisorChat } from '../utils/aiAdvisorEngine';
 
 // 1. Valuations Router (/api/valuations)
 export const valuationsRouter = Router();
@@ -68,160 +69,7 @@ loansRouter.post('/simulate', (req: Request, res: Response) => {
 // 3. AI Advisor Router (/api/ai)
 export const aiAdvisorRouter = Router();
 
-aiAdvisorRouter.post('/advisor-chat', async (req: Request, res: Response) => {
-  try {
-    const { message } = req.body;
-    const rawMsg = String(message || '').trim();
-    const userMsg = rawMsg.toLocaleLowerCase('tr-TR');
-
-    // 1. NİYET AYRIMI: RANDEVU / TEST SÜRÜŞÜ
-    const isAppointmentIntent =
-      userMsg.includes('randevu') ||
-      userMsg.includes('test sürüş') ||
-      userMsg.includes('test surus') ||
-      userMsg.includes('görüşme');
-
-    if (isAppointmentIntent) {
-      return sendSuccess(
-        res,
-        {
-          intent: 'APPOINTMENT',
-          reply:
-            'Test sürüşü veya ekspertiz randevunuzu hemen planlayalım! Lütfen tercih ettiğiniz tarih, saat, ilgilendiğiniz araç ve danışmanı seçmek için aşağıdaki "Randevu Formunu Aç" butonuna dokunun.',
-          recommended_vehicles: [],
-        },
-        'e-Danışman randevu yanıtı üretildi'
-      );
-    }
-
-    // 2. NİYET AYRIMI: KREDİ / FİNANSMAN
-    if (userMsg.includes('kredi') || userMsg.includes('faiz') || userMsg.includes('taksit')) {
-      return sendSuccess(
-        res,
-        {
-          intent: 'LOAN',
-          reply:
-            'Anlaşmalı bankalarla 12–48 ay arası vade seçenekleri sunuyoruz. Taşıt Kredisi hesaplama ekranından peşinat ve aylık taksit planınızı anında görebilirsiniz.',
-          recommended_vehicles: [],
-        },
-        'e-Danışman kredi yanıtı üretildi'
-      );
-    }
-
-    // 3. NİYET AYRIMI: ARAÇ ÖNERİSİ (Kasa tipi, Bütçe, Yıl kesin AND filtresi)
-    const activeVehicles = await prisma.vehicle.findMany({
-      where: { status: 'ACTIVE' },
-      orderBy: { created_at: 'desc' },
-      select: {
-        id: true,
-        brand: true,
-        series_model: true,
-        body_type: true,
-        year: true,
-        km: true,
-        fuel_type: true,
-        transmission: true,
-        price: true,
-        plate: true,
-      },
-    });
-
-    const suvKeywords = [
-      'suv', 'tiguan', '3008', '2008', '5008', 'xc60', 'xc40', 'xc90', 'tucson',
-      'qashqai', 't-roc', 'macan', 'cayenne', 'x1', 'x3', 'x5', 'glc', 'gla',
-      'q3', 'q5', 'q7', 'sportage', 'duster', 'aircross', 'kuga', 't10x', 'kona', 'rav4', 'cr-v', 'cx-5'
-    ];
-    const sedanKeywords = ['sedan', 'passat', 'megane', 'corolla', 'civic', '320', '520', 'c200', 'e200', 'a3 sedan', 'a4', 'a6', 'octavia', 'superb', 'egea', 'insignia', 's60', 's90'];
-    const hbKeywords = ['hatchback', 'golf', 'clio', 'polo', 'i20', 'corsa', '208', 'fiesta', 'micra', 'a3 sportback', '118i', 'a180', 'leon', 'ibiza', 'yaris'];
-
-    let requestedBody: 'SUV' | 'SEDAN' | 'HATCHBACK' | null = null;
-    if (userMsg.includes('suv') || userMsg.includes('jip') || userMsg.includes('jeep') || userMsg.includes('aile')) {
-      requestedBody = 'SUV';
-    } else if (userMsg.includes('sedan')) {
-      requestedBody = 'SEDAN';
-    } else if (userMsg.includes('hatchback') || userMsg.includes('hb')) {
-      requestedBody = 'HATCHBACK';
-    }
-
-    // Bütçe parse (örn: "2 milyon", "1.5 milyon", "2500000")
-    let maxBudget: number | null = null;
-    const millionMatch = userMsg.match(/(\d+(?:[.,]\d+)?)\s*(?:milyon|mn|m\b)/);
-    if (millionMatch) {
-      maxBudget = parseFloat(millionMatch[1].replace(',', '.')) * 1_000_000;
-    } else {
-      const rawNumMatch = userMsg.match(/(\d{6,8})/);
-      if (rawNumMatch) {
-        maxBudget = parseFloat(rawNumMatch[1]);
-      }
-    }
-
-    // Yıl parse (örn: "2022", "2023")
-    let minYear: number | null = null;
-    const yearMatch = userMsg.match(/\b(201[5-9]|202[0-6])\b/);
-    if (yearMatch) {
-      minYear = parseInt(yearMatch[1], 10);
-    }
-
-    let filtered = activeVehicles.filter((v) => {
-      const bodyLower = String(v.body_type || '').toLocaleLowerCase('tr-TR');
-      const modelLower = `${v.brand} ${v.series_model}`.toLocaleLowerCase('tr-TR');
-
-      if (requestedBody === 'SUV') {
-        const isSuv = bodyLower.includes('suv') || suvKeywords.some((k) => modelLower.includes(k));
-        if (!isSuv) return false;
-      } else if (requestedBody === 'SEDAN') {
-        const isSedan = bodyLower.includes('sedan') || sedanKeywords.some((k) => modelLower.includes(k));
-        if (!isSedan) return false;
-      } else if (requestedBody === 'HATCHBACK') {
-        const isHb = bodyLower.includes('hatchback') || hbKeywords.some((k) => modelLower.includes(k));
-        if (!isHb) return false;
-      }
-
-      if (maxBudget !== null && Number(v.price) > maxBudget) {
-        return false;
-      }
-      if (minYear !== null && Number(v.year) < minYear) {
-        return false;
-      }
-      return true;
-    });
-
-    const recommended = filtered.slice(0, 5);
-    let replyText: string;
-
-    if (recommended.length === 0) {
-      replyText =
-        'Belirttiğiniz kriterlere tam uyan aktif showroom aracı şu an bulunamadı. Farklı bir kasa tipi veya bütçe aralığı belirtebilir ya da doğrudan test sürüşü randevusu oluşturabilirsiniz.';
-    } else {
-      const criteriaParts: string[] = [];
-      if (requestedBody) criteriaParts.push(requestedBody);
-      if (minYear) criteriaParts.push(`${minYear}+ model`);
-      if (maxBudget) criteriaParts.push(`maks. ${(maxBudget / 1_000_000).toFixed(1)}M ₺`);
-      const label = criteriaParts.length > 0 ? criteriaParts.join(', ') : 'aktif showroom';
-      replyText = `${label} kriterlerinize uyan ${recommended.length} gerçek aktif aracımızı aşağıda listeledim. Detayları inceleyebilir veya tek tıkla Test Sürüşü Randevusu alabilirsiniz.`;
-    }
-
-    return sendSuccess(
-      res,
-      {
-        intent: 'RECOMMENDATION',
-        reply: replyText,
-        recommended_vehicles: recommended,
-      },
-      'e-Danışman yanıtı üretildi'
-    );
-  } catch (error: any) {
-    return sendSuccess(
-      res,
-      {
-        intent: 'INFO',
-        reply: 'Size showroom araçlarımız ve randevu planlaması konusunda yardımcı olmaktan memnuniyet duyarım.',
-        recommended_vehicles: [],
-      },
-      'e-Danışman yanıtı üretildi'
-    );
-  }
-});
+aiAdvisorRouter.post('/advisor-chat', optionalAuth, handleAdvisorChat);
 
 // 4. Analytics Router (/api/analytics)
 export const analyticsRouter = Router();
