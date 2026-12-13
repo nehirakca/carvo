@@ -215,10 +215,7 @@ fun AdminCustomersScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Müşterilerim", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("${filtered.size} kayıtlı müşteri • Tüm Galeri", fontSize = 11.5.sp, color = Color(0xFFE5C158))
-                    }
+                    Text("Müşterilerim", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

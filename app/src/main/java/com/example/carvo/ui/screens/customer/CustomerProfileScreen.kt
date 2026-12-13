@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.carvo.ui.components.EditProfileDialog
+import com.example.carvo.ui.components.ProfileAvatarCircle
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -35,6 +37,7 @@ import com.example.carvo.ui.viewmodel.CustomerViewModel
  * Kimlik, Özet İstatistikler, Carvo Showroom İletişim, KVKK & Çıkış İşlemleri
  * Dosya Sahibi: Nehir Akca (feat/customer-panel)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerProfileScreen(
     viewModel: CarvoViewModel,
@@ -51,6 +54,7 @@ fun CustomerProfileScreen(
     var showKvkkDialog by remember { mutableStateOf(false) }
     var showContactDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
 
     val unreadCount = notifications.count { !it.isRead }
 
@@ -144,13 +148,36 @@ fun CustomerProfileScreen(
         )
     }
 
+    if (showEditProfileDialog) {
+        EditProfileDialog(
+            currentUser = currentUser,
+            viewModel = viewModel,
+            onDismiss = { showEditProfileDialog = false }
+        )
+    }
+
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
-            CustomerCurvedHeader(
-                title = "Profilim",
-                titleColor = CarvoGoldAccent,
-                onNavigateBack = { onNavigateTab(Screen.Home.route) }
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Profilim",
+                        color = CarvoCardSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                },
+                actions = {
+                    IconButton(onClick = { showEditProfileDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Profili Düzenle",
+                            tint = CarvoGoldAccent
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
             )
         },
         bottomBar = {
@@ -185,20 +212,12 @@ fun CustomerProfileScreen(
                         .padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(62.dp)
-                            .clip(CircleShape)
-                            .background(CarvoGoldAccent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = (currentUser?.fullName ?: "M").take(1).uppercase(),
-                            color = CarvoNavyDark,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+                    ProfileAvatarCircle(
+                        avatarUrl = currentUser?.avatarUrl,
+                        fullName = currentUser?.fullName ?: "M",
+                        size = 64.dp,
+                        showCameraBadge = false
+                    )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(

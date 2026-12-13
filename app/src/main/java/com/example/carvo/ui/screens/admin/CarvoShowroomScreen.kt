@@ -90,10 +90,7 @@ fun CarvoShowroomScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Carvo Dijital Vitrin", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("${activeVehicles.size} aktif satışta araç", fontSize = 11.5.sp, color = Color(0xFFE5C158))
-                    }
+                    Text("Carvo Showroom", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

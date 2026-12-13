@@ -1,7 +1,5 @@
 package com.example.carvo.ui.screens.customer
 
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -43,6 +41,7 @@ fun CustomerAppointmentsScreen(
     val appointments by customerViewModel.appointments.collectAsState()
     val isLoading by customerViewModel.isLoadingAppointments.collectAsState()
     val notifications by customerViewModel.notifications.collectAsState()
+    val unreadMessages by customerViewModel.totalUnreadMessages.collectAsState()
 
     var selectedStatus by remember { mutableStateOf("ALL") }
     var cancelTargetId by remember { mutableStateOf<String?>(null) }
@@ -52,6 +51,7 @@ fun CustomerAppointmentsScreen(
     LaunchedEffect(Unit) {
         customerViewModel.fetchAppointments()
         customerViewModel.fetchNotifications()
+        customerViewModel.fetchMessageThreads()
     }
 
     val statusFilters = listOf(
@@ -101,9 +101,6 @@ fun CustomerAppointmentsScreen(
         topBar = {
             CustomerCurvedHeader(
                 title = "Randevularım",
-                subtitle = "${appointments.size} kayıtlı randevu",
-                titleColor = CarvoGoldAccent,
-                onNavigateBack = { onNavigateTab(Screen.Home.route) },
                 trailingContent = {
                     Button(
                         onClick = { onNavigate(Screen.CreateAppointment.createRoute()) },
@@ -125,6 +122,7 @@ fun CustomerAppointmentsScreen(
             CustomerBottomBar(
                 currentRoute = Screen.Reports.route,
                 unreadNotificationCount = unreadCount,
+                unreadMessageCount = unreadMessages,
                 onNavigateTab = onNavigateTab
             )
         }
@@ -202,8 +200,8 @@ fun CustomerAppointmentsScreen(
                         items(filtered, key = { it.id }) { appt ->
                             CustomerAppointmentCard(
                                 appointment = appt,
-                                onCallConsultant = { phone ->
-                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                onMessageConsultant = {
+                                    onNavigateTab(Screen.Messages.route)
                                 },
                                 onCancel = { cancelTargetId = appt.id }
                             )
@@ -218,7 +216,7 @@ fun CustomerAppointmentsScreen(
 @Composable
 private fun CustomerAppointmentCard(
     appointment: Appointment,
-    onCallConsultant: (String) -> Unit,
+    onMessageConsultant: () -> Unit,
     onCancel: () -> Unit
 ) {
     val typeLabel = when (appointment.type.uppercase()) {
@@ -325,8 +323,8 @@ private fun CustomerAppointmentCard(
             }
 
             val canCancel = appointment.status in listOf("PENDING", "CONFIRMED", "SCHEDULED")
-            val consultantPhone = appointment.consultant?.phone
-            if (canCancel || !consultantPhone.isNullOrBlank()) {
+            val hasConsultant = appointment.consultant != null
+            if (canCancel || hasConsultant) {
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = CarvoDivider)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -335,11 +333,11 @@ private fun CustomerAppointmentCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!consultantPhone.isNullOrBlank()) {
-                        TextButton(onClick = { onCallConsultant(consultantPhone) }) {
-                            Icon(Icons.Default.Call, contentDescription = null, tint = CarvoSuccessGreen, modifier = Modifier.size(15.dp))
+                    if (hasConsultant) {
+                        TextButton(onClick = onMessageConsultant) {
+                            Icon(Icons.Default.Chat, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Danışmanı Ara", color = CarvoSuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Mesaj Gönder", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))

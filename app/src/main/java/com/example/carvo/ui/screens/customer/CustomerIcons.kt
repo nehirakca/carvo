@@ -47,97 +47,26 @@ internal fun formatCustomerPrice(amount: Double): String {
 // MÜŞTERİ ORTAK KAVİSLİ ÜST BAŞLIK & 5 SEKMELİ ALT GEZİNME ÇUBUĞU
 // ============================================================================
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomerCurvedHeader(
     title: String,
     subtitle: String? = null,
-    titleColor: Color = CarvoGoldAccent,
+    titleColor: Color = CarvoCardSurface,
     onNavigateBack: (() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CarvoBackground)
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(92.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val curveHeight = 14.dp.toPx()
-
-            val navyPath = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h - curveHeight)
-                quadraticTo(w / 2f, h + curveHeight * 0.45f, 0f, h - curveHeight)
-                close()
-            }
-            drawPath(
-                path = navyPath,
-                brush = Brush.verticalGradient(listOf(CarvoNavyDark, CarvoNavyPrimary))
-            )
-
-            val goldLine = Path().apply {
-                moveTo(0f, h - curveHeight)
-                quadraticTo(w / 2f, h + curveHeight * 0.45f, w, h - curveHeight)
-            }
-            drawPath(
-                path = goldLine,
-                color = CarvoGoldAccent.copy(alpha = 0.72f),
-                style = Stroke(width = 1.8.dp.toPx())
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(64.dp)
-                .padding(horizontal = 14.dp)
-        ) {
-            // Sol üst: Carvo lacivert geri butonu (yüksek kontrastlı krem/altın halka içinde lacivert ok)
-            if (onNavigateBack != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = CarvoGoldLight,
-                    border = BorderStroke(1.2.dp, CarvoGoldAccent),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .align(Alignment.CenterStart)
-                        .clip(CircleShape)
-                        .clickable { onNavigateBack() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Geri",
-                            tint = CarvoNavyDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            // Tam ortalı başlık & alt başlık (veya avatar + başlık)
+    TopAppBar(
+        title = {
             if (leadingContent != null) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 52.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     leadingContent()
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column(horizontalAlignment = Alignment.Start) {
+                    Column {
                         Text(
                             text = title,
-                            color = titleColor,
+                            color = CarvoCardSurface,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -155,43 +84,36 @@ internal fun CustomerCurvedHeader(
                     }
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 64.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = title,
-                        color = titleColor,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Text(
+                    text = title,
+                    color = CarvoCardSurface,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        navigationIcon = {
+            if (onNavigateBack != null) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Geri",
+                        tint = CarvoCardSurface
                     )
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(1.dp))
-                        Text(
-                            text = subtitle,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
-
-            // Sağ aksiyon alanı
+        },
+        actions = {
             if (trailingContent != null) {
-                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                Box(modifier = Modifier.padding(end = 8.dp)) {
                     trailingContent()
                 }
             }
-        }
-    }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
+    )
 }
 
 private data class CustomerNavTab(
@@ -442,7 +364,16 @@ private fun CustomerNavCalendarIcon(selected: Boolean, tint: Color) {
             cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
             style = Stroke(width = sw)
         )
-        drawLine(tint, Offset(w * 0.14f, h * 0.42f), Offset(w * 0.86f, h * 0.42f), strokeWidth = sw)
+        if (selected) {
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.14f, h * 0.22f),
+                size = Size(w * 0.72f, h * 0.22f),
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            )
+        } else {
+            drawLine(tint, Offset(w * 0.14f, h * 0.42f), Offset(w * 0.86f, h * 0.42f), strokeWidth = sw)
+        }
         drawLine(tint, Offset(w * 0.34f, h * 0.12f), Offset(w * 0.34f, h * 0.28f), strokeWidth = sw, cap = StrokeCap.Round)
         drawLine(tint, Offset(w * 0.66f, h * 0.12f), Offset(w * 0.66f, h * 0.28f), strokeWidth = sw, cap = StrokeCap.Round)
 
@@ -536,7 +467,19 @@ private fun DrawScope.drawCustomerFrontCar(
         close()
     }
     if (haloColor != null) {
-        drawPath(body, color = haloColor, style = Stroke(width = 4.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(body, color = haloColor, style = Stroke(width = 4.2.dp.toPx(), join = StrokeJoin.Round))
+        drawRoundRect(
+            color = haloColor,
+            topLeft = Offset(left + width * 0.05f, top + height * 0.74f),
+            size = Size(width * 0.22f, height * 0.26f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        )
+        drawRoundRect(
+            color = haloColor,
+            topLeft = Offset(left + width * 0.73f, top + height * 0.74f),
+            size = Size(width * 0.22f, height * 0.26f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        )
     }
     drawRoundRect(
         color = color,
@@ -572,7 +515,7 @@ private fun DrawScope.drawCustomerFrontCar(
 
 @Composable
 internal fun CustomerValuationIcon() {
-    Canvas(modifier = Modifier.size(width = 64.dp, height = 42.dp)) {
+    Canvas(modifier = Modifier.size(width = 66.dp, height = 44.dp)) {
         val w = size.width
         val h = size.height
         drawCustomerFrontCar(left = w * 0.02f, top = h * 0.34f, width = w * 0.44f, height = h * 0.56f)
@@ -604,7 +547,7 @@ internal fun CustomerValuationIcon() {
 
 @Composable
 internal fun CustomerLoanIcon() {
-    Canvas(modifier = Modifier.size(width = 62.dp, height = 42.dp)) {
+    Canvas(modifier = Modifier.size(width = 62.dp, height = 44.dp)) {
         val w = size.width
         val h = size.height
         val roof = Path().apply {
@@ -623,6 +566,7 @@ internal fun CustomerLoanIcon() {
         val pctLeft = w * 0.50f
         val pctTop = h * 0.42f
         val pctR = 3.2.dp.toPx()
+        drawCircle(CarvoCardSurface, radius = pctR + 2.5.dp.toPx(), center = Offset(pctLeft + w * 0.05f, pctTop + h * 0.08f))
         drawLine(CarvoCardSurface, Offset(pctLeft + w * 0.18f, pctTop), Offset(pctLeft + w * 0.02f, pctTop + h * 0.36f), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
         drawLine(CarvoGoldAccent, Offset(pctLeft + w * 0.18f, pctTop), Offset(pctLeft + w * 0.02f, pctTop + h * 0.36f), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
         drawCircle(CarvoGoldAccent, radius = pctR, center = Offset(pctLeft + w * 0.05f, pctTop + h * 0.08f), style = Stroke(width = 2.dp.toPx()))
@@ -634,7 +578,7 @@ internal fun CustomerLoanIcon() {
 
 @Composable
 internal fun CustomerAppointmentIcon() {
-    Canvas(modifier = Modifier.size(width = 50.dp, height = 42.dp)) {
+    Canvas(modifier = Modifier.size(width = 50.dp, height = 44.dp)) {
         val w = size.width
         val h = size.height
         val sw = 2.3.dp.toPx()
@@ -688,7 +632,7 @@ internal fun CustomerFavoritesIcon() {
 
 @Composable
 internal fun CustomerVehicleLookupIcon() {
-    Canvas(modifier = Modifier.size(width = 56.dp, height = 42.dp)) {
+    Canvas(modifier = Modifier.size(width = 56.dp, height = 44.dp)) {
         val w = size.width
         val h = size.height
         drawCustomerFrontCar(left = w * 0.04f, top = h * 0.06f, width = w * 0.74f, height = h * 0.72f)
@@ -714,7 +658,7 @@ internal fun CustomerVehicleLookupIcon() {
 
 @Composable
 internal fun CustomerMarketAnalysisIcon() {
-    Canvas(modifier = Modifier.size(width = 58.dp, height = 42.dp)) {
+    Canvas(modifier = Modifier.size(width = 58.dp, height = 44.dp)) {
         val w = size.width
         val h = size.height
         val barW = w * 0.11f
@@ -768,17 +712,18 @@ internal fun CustomerMarketAnalysisIcon() {
 
 @Composable
 internal fun CustomerContractIcon() {
-    Canvas(modifier = Modifier.size(width = 50.dp, height = 42.dp)) {
+    Canvas(modifier = Modifier.size(width = 52.dp, height = 44.dp)) {
         val w = size.width
         val h = size.height
-        val sw = 2.2.dp.toPx()
+        val sw = 2.3.dp.toPx()
 
+        // Belge (Danışmandaki ContractMockupIcon ile birebir uyumlu)
         val docPath = Path().apply {
-            moveTo(w * 0.14f, h * 0.08f)
+            moveTo(w * 0.12f, h * 0.08f)
             lineTo(w * 0.58f, h * 0.08f)
             lineTo(w * 0.74f, h * 0.24f)
             lineTo(w * 0.74f, h * 0.88f)
-            lineTo(w * 0.14f, h * 0.88f)
+            lineTo(w * 0.12f, h * 0.88f)
             close()
         }
         drawPath(docPath, color = CarvoNavyDark, style = Stroke(width = sw, join = StrokeJoin.Round))
@@ -789,21 +734,22 @@ internal fun CustomerContractIcon() {
         }
         drawPath(fold, color = CarvoNavyDark, style = Stroke(width = sw * 0.85f, join = StrokeJoin.Round))
 
-        drawLine(CarvoNavyDark, Offset(w * 0.25f, h * 0.36f), Offset(w * 0.54f, h * 0.36f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(CarvoNavyDark, Offset(w * 0.25f, h * 0.50f), Offset(w * 0.62f, h * 0.50f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(CarvoNavyDark, Offset(w * 0.25f, h * 0.64f), Offset(w * 0.48f, h * 0.64f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        // Metin satırları
+        drawLine(CarvoNavyDark, Offset(w * 0.24f, h * 0.34f), Offset(w * 0.54f, h * 0.34f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(CarvoNavyDark, Offset(w * 0.24f, h * 0.48f), Offset(w * 0.60f, h * 0.48f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(CarvoNavyDark, Offset(w * 0.24f, h * 0.62f), Offset(w * 0.48f, h * 0.62f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(CarvoNavyDark, Offset(w * 0.24f, h * 0.76f), Offset(w * 0.42f, h * 0.76f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
 
-        // Sağ altta altın mühür/onay rozeti
-        val cx = w * 0.74f
-        val cy = h * 0.72f
-        val r = h * 0.24f
-        drawCircle(CarvoCardSurface, radius = r + 2.5.dp.toPx(), center = Offset(cx, cy))
-        drawCircle(CarvoGoldAccent, radius = r, center = Offset(cx, cy))
-        val check = Path().apply {
-            moveTo(cx - r * 0.42f, cy + r * 0.02f)
-            lineTo(cx - r * 0.08f, cy + r * 0.36f)
-            lineTo(cx + r * 0.44f, cy - r * 0.30f)
+        // Eğimli koyu lacivert imza kalemi (sağ altta)
+        val penHalo = Path().apply {
+            moveTo(w * 0.84f, h * 0.36f)
+            lineTo(w * 0.94f, h * 0.46f)
+            lineTo(w * 0.66f, h * 0.78f)
+            lineTo(w * 0.54f, h * 0.84f)
+            lineTo(w * 0.58f, h * 0.70f)
+            close()
         }
-        drawPath(check, color = Color.White, style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(penHalo, color = CarvoCardSurface, style = Stroke(width = 4.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(penHalo, color = CarvoNavyDark)
     }
 }

@@ -48,6 +48,7 @@ fun CustomerFavoritesScreen(
     val favVehicles by customerViewModel.favoriteVehicles.collectAsState()
     val isLoading by customerViewModel.isLoadingFavorites.collectAsState()
     val notifications by customerViewModel.notifications.collectAsState()
+    val unreadMessages by customerViewModel.totalUnreadMessages.collectAsState()
     val kmFormatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR")) }
 
     val unreadCount = notifications.count { !it.isRead }
@@ -55,22 +56,21 @@ fun CustomerFavoritesScreen(
     LaunchedEffect(Unit) {
         customerViewModel.fetchFavorites()
         customerViewModel.fetchNotifications()
+        customerViewModel.fetchMessageThreads()
     }
 
     Scaffold(
         containerColor = CarvoBackground,
         topBar = {
             CustomerCurvedHeader(
-                title = "Favorilerim",
-                subtitle = "${favVehicles.size} beğenilen araç",
-                titleColor = CarvoGoldAccent,
-                onNavigateBack = { onNavigateTab(Screen.Home.route) }
+                title = "Favorilerim"
             )
         },
         bottomBar = {
             CustomerBottomBar(
                 currentRoute = Screen.Favorites.route,
                 unreadNotificationCount = unreadCount,
+                unreadMessageCount = unreadMessages,
                 onNavigateTab = onNavigateTab
             )
         }

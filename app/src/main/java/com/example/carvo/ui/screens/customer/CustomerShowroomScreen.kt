@@ -106,29 +106,15 @@ fun CustomerShowroomScreen(
         topBar = {
             CustomerCurvedHeader(
                 title = "Carvo Showroom",
-                subtitle = "${displayedVehicles.size} ekspertiz garantili araç",
-                titleColor = CarvoGoldAccent,
                 onNavigateBack = onNavigateBack,
                 trailingContent = {
                     Box {
-                        Surface(
-                            shape = CircleShape,
-                            color = CarvoGoldLight,
-                            border = BorderStroke(1.2.dp, CarvoGoldAccent),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable { showSortMenu = true }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = "Sırala ve Filtrele",
-                                    tint = CarvoNavyDark,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Sırala ve Filtrele",
+                                tint = CarvoGoldAccent
+                            )
                         }
                         DropdownMenu(
                             expanded = showSortMenu,

@@ -38,9 +38,30 @@ router.get('/lookup', async (req, res: Response) => {
     const queryTargetPlate = cleanPlate || (vehicle ? vehicle.plate : '34 ABC 123');
     const queryTargetVin = cleanVin || (vehicle ? vehicle.vin : 'WVGZZZ5NZLM123456');
 
+    const tramerCount = vehicle
+      ? (vehicle.tramer_kayit_sayisi ?? (vehicle.tramer_amount > 0 ? 1 : 0))
+      : 0;
+    const degisenList = vehicle?.degisen_parca
+      ? [vehicle.degisen_parca]
+      : vehicle && vehicle.damage_status?.toLowerCase().includes('değişen')
+        ? ['Değişen Parça Mevcut (Ekspertiz Detayını İnceleyiniz)']
+        : ['Değişen Parça Yok (Orijinal)'];
+    const boyaliList = vehicle?.boyali_parca
+      ? [vehicle.boyali_parca]
+      : vehicle && vehicle.damage_status?.toLowerCase().includes('boya')
+        ? [vehicle.damage_status]
+        : ['Boya Yok (Orijinal Fabrika Boyası)'];
+    const inspectionValid = vehicle?.muayene_gecerlilik || vehicle?.inspection_valid_until || '2027-04-15';
+    const lastInspectionKmText = vehicle?.son_muayene_km != null
+      ? `${vehicle.son_muayene_km.toLocaleString('tr-TR')} km`
+      : vehicle
+        ? `${Math.max(0, vehicle.km - 12000).toLocaleString('tr-TR')} km`
+        : '42.000 km';
+
     const lookupResult = {
       query_timestamp: new Date().toISOString(),
-      report_no: `SBM-CRV-${Math.floor(100000 + Math.random() * 900000)}`,
+      report_no: vehicle?.rapor_no || `SBM-CRV-${Math.floor(100000 + Math.random() * 900000)}`,
+      plaka_kaynagi: vehicle?.plaka_kaynagi || null,
       plate: vehicle ? vehicle.plate : queryTargetPlate,
       vin: vehicle ? vehicle.vin : queryTargetVin,
       brand: vehicle ? vehicle.brand : 'Volkswagen',
@@ -53,33 +74,33 @@ router.get('/lookup', async (req, res: Response) => {
       engine_power: vehicle?.engine_power_hp ? `${vehicle.engine_power_hp} HP` : '150 HP',
       chassis_status: 'Orijinal - Herhangi bir işlem görmemiştir.',
       damage_status: vehicle ? vehicle.damage_status : '1 Parça Lokal Boyalı',
-      tramer_count: vehicle && vehicle.tramer_amount > 0 ? 1 : 0,
+      tramer_count: tramerCount,
       tramer_total_amount: vehicle ? vehicle.tramer_amount : 0,
-      tramer_records: vehicle && vehicle.tramer_amount > 0 ? [
+      tramer_records: vehicle && (vehicle.tramer_amount > 0 || tramerCount > 0) ? [
         {
-          date: '2023-04-12',
+          date: '2024-06-15',
           amount: vehicle.tramer_amount,
-          cause: 'ERP-Çarpma',
+          cause: vehicle.degisen_parca && !vehicle.degisen_parca.toLowerCase().includes('yok')
+            ? `ERP-Çarpma (${vehicle.degisen_parca})`
+            : 'ERP-Çarpma',
           source: 'Sigorta Bilgi Merkezi (SBM)',
         },
       ] : [],
-      degisen_parcalar: vehicle && vehicle.damage_status?.toLowerCase().includes('değişen')
-        ? ['Değişen Parça Mevcut (Ekspertiz Detayını İnceleyiniz)']
-        : ['Değişen Parça Yok (Orijinal)'],
-      boyali_parcalar: vehicle && vehicle.damage_status?.toLowerCase().includes('boya')
-        ? [vehicle.damage_status]
-        : ['Boya Yok (Orijinal Fabrika Boyası)'],
+      degisen_parcalar: degisenList,
+      boyali_parcalar: boyaliList,
       last_inspection_date: '2025-04-15',
-      last_inspection_km: vehicle ? `${Math.max(0, vehicle.km - 12000)} km` : '42.000 km',
-      inspection_valid_until: vehicle?.inspection_valid_until || '2027-04-15',
+      last_inspection_km: lastInspectionKmText,
+      inspection_valid_until: inspectionValid,
       inspection_organization: 'TÜVTÜRK Araç Muayene İstasyonu',
       inspection_status: 'Kusursuz / Geçerli',
-      sigorta_durumu: 'Aktif (Allianz Sigorta - Poliçe No: 2026/89412)',
+      sigorta_durumu: vehicle?.trafik_sigortasi || 'Aktif (Allianz Sigorta - Poliçe No: 2026/89412)',
       sigorta_valid_until: '2027-03-30',
-      kasko_durumu: 'Aktif (Axa Sigorta - Poliçe No: 2026/34110)',
+      kasko_durumu: vehicle?.kasko_durumu || 'Aktif (Axa Sigorta - Poliçe No: 2026/34110)',
       kasko_valid_until: '2027-03-30',
-      calinti_haciz_durumu: 'Temiz / Hak Mahrumiyeti ve Rehin Yok',
-      legal_restrictions: 'Satışa Engel Bir Durum Bulunmamaktadır (Noter Satışına Hazır).',
+      calinti_haciz_durumu: vehicle?.rehin_haciz || 'Temiz / Hak Mahrumiyeti ve Rehin Yok',
+      legal_restrictions: vehicle?.rehin_haciz && !vehicle.rehin_haciz.toLowerCase().includes('temiz')
+        ? vehicle.rehin_haciz
+        : 'Satışa Engel Bir Durum Bulunmamaktadır (Noter Satışına Hazır).',
       source_registry: 'T.C. Emniyet Genel Müdürlüğü & TÜVTÜRK & SBM Ortak Veritabanı',
     };
 

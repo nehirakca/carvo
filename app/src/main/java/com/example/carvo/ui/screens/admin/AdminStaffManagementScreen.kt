@@ -115,10 +115,7 @@ fun AdminStaffManagementScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Personel & Kullanıcı Yönetimi", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("${users.size} aktif kullanıcı", fontSize = 11.5.sp, color = Color(0xFFE5C158))
-                    }
+                    Text("Personel Yönetimi", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

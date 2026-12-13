@@ -262,6 +262,50 @@ class CarvoViewModel(application: Application) : AndroidViewModel(application) {
         _notifications.value = emptyList()
     }
 
+    fun updateProfile(
+        context: android.content.Context,
+        fullName: String,
+        email: String,
+        phone: String?,
+        localAvatarUri: String? = null,
+        removeAvatar: Boolean = false,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val avatarBase64 = if (!removeAvatar && !localAvatarUri.isNullOrBlank()) {
+                    com.example.carvo.data.util.PhotoHelper.encodeUriToBase64Jpeg(
+                        context = context.applicationContext,
+                        uriString = localAvatarUri,
+                        maxDimension = 512
+                    )
+                } else null
+
+                val res = RetrofitClient.authApi.updateProfile(
+                    UpdateProfileRequest(
+                        fullName = fullName.trim(),
+                        email = email.trim(),
+                        phone = phone?.trim(),
+                        avatarBase64 = avatarBase64,
+                        removeAvatar = if (removeAvatar) true else null
+                    )
+                )
+                if (res.success && res.data != null) {
+                    val token = sessionManager.getToken() ?: RetrofitClient.authToken
+                    if (!token.isNullOrBlank()) {
+                        sessionManager.saveSession(token, res.data)
+                    }
+                    _currentUser.value = res.data
+                    onResult(true, res.message ?: "Profil bilgileriniz güncellendi")
+                } else {
+                    onResult(false, res.message ?: "Profil güncellenemedi")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractErrorMessage(e))
+            }
+        }
+    }
+
     // --- AĞ YAPILANDIRMASI ---
     fun updateServerConfig(mode: ServerMode, customUrl: String) {
         NetworkConfig.setConfig(mode, customUrl)

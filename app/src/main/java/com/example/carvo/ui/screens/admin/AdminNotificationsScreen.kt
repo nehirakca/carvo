@@ -54,14 +54,7 @@ fun AdminNotificationsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Bildirimler & Onaylar", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            "${notifState.pendingApprovals.size} onay bekleyen ilan • ${notifState.unreadCount} okunmamış",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFFE5C158)
-                        )
-                    }
+                    Text("Bildirimler", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF1B263B),

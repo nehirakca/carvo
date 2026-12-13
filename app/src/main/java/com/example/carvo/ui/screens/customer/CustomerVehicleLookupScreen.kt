@@ -45,9 +45,14 @@ fun CustomerVehicleLookupScreen(
     val lookupError by viewModel.lookupError.collectAsState()
     val showroomVehicles by customerViewModel.showroomVehicles.collectAsState()
     val notifications by customerViewModel.notifications.collectAsState()
+    val unreadMessages by customerViewModel.totalUnreadMessages.collectAsState()
 
     val unreadCount = notifications.count { !it.isRead }
     var plateInput by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        customerViewModel.fetchMessageThreads()
+    }
 
     DisposableEffect(Unit) {
         onDispose { viewModel.clearLookup() }
@@ -81,6 +86,7 @@ fun CustomerVehicleLookupScreen(
             CustomerBottomBar(
                 currentRoute = Screen.Home.route,
                 unreadNotificationCount = unreadCount,
+                unreadMessageCount = unreadMessages,
                 onNavigateTab = onNavigateTab
             )
         }

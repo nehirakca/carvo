@@ -403,7 +403,7 @@ fun CustomerHomeScreen(
                         title = "Sözleşmelerim",
                         modifier = Modifier
                             .weight(1f)
-                            .height(98.dp),
+                            .height(106.dp),
                         onClick = { onNavigate(Screen.CustomerContracts.route) }
                     ) {
                         CustomerContractIcon()
@@ -413,7 +413,7 @@ fun CustomerHomeScreen(
                     Card(
                         modifier = Modifier
                             .weight(1f)
-                            .height(98.dp)
+                            .height(106.dp)
                             .clickable { onNavigate(Screen.AiAdvisor.route) },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = CarvoNavyDark),
@@ -437,7 +437,7 @@ fun CustomerHomeScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
                                         .background(
                                             Brush.linearGradient(
@@ -450,7 +450,7 @@ fun CustomerHomeScreen(
                                         imageVector = Icons.Default.SmartToy,
                                         contentDescription = "e-danışman Yapay Zeka",
                                         tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))

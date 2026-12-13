@@ -1,5 +1,8 @@
 import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
 import prisma from '../prisma';
 import { sendSuccess, sendError } from '../utils/response';
 import { authenticateToken, generateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
@@ -255,6 +258,88 @@ router.post('/staff', authenticateToken, requireRoles(['ADMIN']), async (req: Au
     return sendSuccess(res, created, `${created.full_name} başarıyla kadroya eklendi`, 201);
   } catch (error: any) {
     return sendError(res, 'Personel eklenemedi: ' + error.message, 500);
+  }
+});
+
+// PATCH /api/auth/profile (Tüm roller: ADMIN, CONSULTANT, CUSTOMER — Profil Bilgileri & Fotoğraf Güncelleme)
+router.patch('/profile', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return sendError(res, 'Oturum bilgisi bulunamadı.', 401);
+    }
+
+    const userId = req.user.id;
+    const { full_name, email, phone, avatar_base64, remove_avatar } = req.body || {};
+
+    const existing = await prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) {
+      return sendError(res, 'Kullanıcı bulunamadı.', 404);
+    }
+
+    const updateData: any = {};
+
+    if (full_name !== undefined) {
+      const trimmedName = String(full_name).trim();
+      if (trimmedName.length < 2) {
+        return sendError(res, 'Ad Soyad en az 2 karakter olmalıdır.', 400);
+      }
+      updateData.full_name = trimmedName;
+    }
+
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        return sendError(res, 'Geçerli bir e-posta adresi giriniz.', 400);
+      }
+      if (cleanEmail !== existing.email.toLowerCase()) {
+        const dup = await prisma.user.findUnique({ where: { email: cleanEmail } });
+        if (dup && dup.id !== userId) {
+          return sendError(res, 'Bu e-posta adresi başka bir hesap tarafından kullanılıyor.', 409);
+        }
+        updateData.email = cleanEmail;
+      }
+    }
+
+    if (phone !== undefined) {
+      const trimmedPhone = String(phone).trim();
+      updateData.phone = trimmedPhone.length > 0 ? trimmedPhone : null;
+    }
+
+    if (remove_avatar === true) {
+      updateData.avatar_url = null;
+    } else if (typeof avatar_base64 === 'string' && avatar_base64.trim().length > 0) {
+      const rawB64 = avatar_base64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+      const buffer = Buffer.from(rawB64, 'base64');
+      if (buffer.length > 0) {
+        const uploadsDir = path.join(process.cwd(), 'uploads');
+        if (!fs.existsSync(uploadsDir)) {
+          fs.mkdirSync(uploadsDir, { recursive: true });
+        }
+        const fileName = `avatar_${userId.slice(0, 8)}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.jpg`;
+        fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+        updateData.avatar_url = `/uploads/${fileName}`;
+      }
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      select: {
+        id: true,
+        full_name: true,
+        email: true,
+        phone: true,
+        role: true,
+        branch_id: true,
+        avatar_url: true,
+        created_at: true,
+      },
+    });
+
+    return sendSuccess(res, updated, 'Profil bilgileriniz güncellendi');
+  } catch (error: any) {
+    console.error('Update profile error:', error);
+    return sendError(res, 'Profil güncellenemedi: ' + error.message, 500);
   }
 });
 

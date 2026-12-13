@@ -97,10 +97,7 @@ fun AdminArchiveScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Arşiv", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Tüm Galeri Geçmiş Kayıtları", fontSize = 11.sp, color = Color(0xFFE5C158))
-                    }
+                    Text("Arşiv", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

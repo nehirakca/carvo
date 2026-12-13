@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,7 +52,8 @@ fun VehicleDetailScreen(
     onNavigateBack: () -> Unit,
     onNavigateToAppointment: (String) -> Unit,
     onNavigateToContract: () -> Unit,
-    onNavigateToPortfolio: () -> Unit = {}
+    onNavigateToPortfolio: () -> Unit = {},
+    onNavigateToMessages: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val vehicles by viewModel.vehicles.collectAsState()
@@ -202,7 +204,7 @@ fun VehicleDetailScreen(
         }
     }
 
-    if (showEditListingDialog && isConsultant) {
+    if (showEditListingDialog && (isConsultant || isAdmin)) {
         var editPlate by remember(vehicle.id) { mutableStateOf(vehicle.plate) }
         var editBrand by remember(vehicle.id) { mutableStateOf(vehicle.brand) }
         var editModel by remember(vehicle.id) { mutableStateOf(vehicle.seriesModel) }
@@ -603,7 +605,7 @@ fun VehicleDetailScreen(
                     }
                 },
                 actions = {
-                    if (isConsultant) {
+                    if (isConsultant || isAdmin) {
                         IconButton(onClick = { showEditListingDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
@@ -940,8 +942,7 @@ fun VehicleDetailScreen(
                     DetailSpecRow("Dış Renk", vehicle.color ?: "Metalik", Icons.Default.Palette)
                     DetailSpecRow("Motor Gücü", "${vehicle.enginePowerHp ?: 150} HP", Icons.Default.Bolt)
                     DetailSpecRow("Motor Hacmi", "${vehicle.engineCapacityCc ?: 1498} cc", Icons.Default.Engineering)
-                    DetailSpecRow("Çekiş Sistemi", vehicle.traction ?: "Önden Çekiş", Icons.Default.Sync)
-                    DetailSpecRow("Şasi No (VIN)", vehicle.vin, Icons.Default.Fingerprint, isLast = true)
+                    DetailSpecRow("Çekiş Sistemi", vehicle.traction ?: "Önden Çekiş", Icons.Default.Sync, isLast = true)
                 }
             }
 
@@ -1039,22 +1040,45 @@ fun VehicleDetailScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(assignedConsultant.fullName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CarvoNavyPrimary)
-                                Text("Carvo Showroom • ${assignedConsultant.phone ?: "0533 222 3344"}", fontSize = 12.sp, color = CarvoTextSecondary)
+                                Text(
+                                    text = if (isCustomer) "Carvo Yetkili Satış Danışmanı"
+                                        else "Carvo Showroom • ${assignedConsultant.phone ?: "0533 222 3344"}",
+                                    fontSize = 12.sp,
+                                    color = CarvoTextSecondary
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    val phone = assignedConsultant.phone ?: "05332223344"
-                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Phone, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Danışmanı Ara", color = CarvoNavyPrimary, fontSize = 12.sp)
+                            if (isCustomer) {
+                                OutlinedButton(
+                                    onClick = onNavigateToMessages,
+                                    border = BorderStroke(1.dp, CarvoNavyPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                                        contentDescription = null,
+                                        tint = CarvoNavyPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Mesaj Gönder", color = CarvoNavyPrimary, fontSize = 12.sp)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = {
+                                        val phone = assignedConsultant.phone ?: "05332223344"
+                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Phone, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Danışmanı Ara", color = CarvoNavyPrimary, fontSize = 12.sp)
+                                }
                             }
                             Button(
                                 onClick = { onNavigateToAppointment(vehicle.id) },

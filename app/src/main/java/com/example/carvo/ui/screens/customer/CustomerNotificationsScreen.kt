@@ -138,7 +138,7 @@ private fun CustomerNotificationCard(
     onClick: () -> Unit
 ) {
     val (icon, tint, catLabel) = when (notification.category.uppercase()) {
-        "APPOINTMENT" -> Triple(Icons.Default.EventAvailable, Color(0xFF1565C0), "Randevu")
+        "APPOINTMENT" -> Triple(Icons.Default.EventAvailable, Color(0xFF64B5F6), "Randevu")
         "MESSAGE" -> Triple(Icons.Default.Chat, CarvoGoldAccent, "Mesaj")
         "SHOWROOM" -> Triple(Icons.Default.DirectionsCar, CarvoGoldAccent, "Showroom")
         else -> Triple(Icons.Default.NotificationsActive, CarvoGoldAccent, "Carvo")
