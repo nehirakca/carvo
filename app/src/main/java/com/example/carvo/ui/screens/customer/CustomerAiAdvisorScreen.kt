@@ -95,28 +95,21 @@ fun CustomerAiAdvisorScreen(
             isSending = false
             val replyClock = timeFmt.format(Date())
             if (response != null) {
-                val body = buildString {
-                    append(response.reply)
-                    if (response.recommendedVehicles.isNotEmpty()) {
-                        appendLine()
-                        appendLine()
-                        response.recommendedVehicles.forEachIndexed { idx, v ->
-                            val priceStr = v.price?.let { formatCustomerPrice(it) } ?: ""
-                            appendLine("🔍 ${idx + 1}. ${v.brand} ${v.seriesModel} ${if (priceStr.isNotBlank()) "- $priceStr" else ""}")
-                        }
-                        append("\nBeğendiğiniz araç için detayları inceleyebilir veya hemen test sürüşü randevusu alabilirsiniz.")
-                    }
-                }
                 messages.add(
                     CustomerAiMsg(
                         id = "b_${System.currentTimeMillis()}",
                         isBot = true,
-                        text = body.trim(),
+                        text = response.reply.trim(),
                         time = replyClock,
                         recommendedVehicles = response.recommendedVehicles,
                         showQuickChips = true
                     )
                 )
+                val targetVehicleId = response.recommendedVehicles.firstOrNull()?.id
+                when (response.intent) {
+                    "OPEN_VEHICLE" -> if (targetVehicleId != null) onNavigateToVehicleDetail(targetVehicleId)
+                    "OPEN_APPOINTMENT" -> onNavigate(Screen.CreateAppointment.createRoute(targetVehicleId))
+                }
             } else {
                 messages.add(
                     CustomerAiMsg(
@@ -274,6 +267,65 @@ fun CustomerAiAdvisorScreen(
                                     Text(msg.text, color = CarvoNavyDark, fontSize = 13.5.sp, lineHeight = 18.5.sp)
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(msg.time, color = CarvoTextSecondary, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                                }
+                            }
+                        }
+
+                        if (msg.recommendedVehicles.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 40.dp, end = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                msg.recommendedVehicles.forEachIndexed { idx, v ->
+                                    val priceStr = v.price?.let { formatCustomerPrice(it) } ?: ""
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color.White,
+                                        shadowElevation = 2.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onNavigateToVehicleDetail(v.id) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${idx + 1}. ${v.brand} ${v.seriesModel}",
+                                                    color = CarvoNavyDark,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = listOfNotNull(
+                                                        v.plate.takeIf { it.isNotBlank() },
+                                                        priceStr.takeIf { it.isNotBlank() }
+                                                    ).joinToString(" • "),
+                                                    color = CarvoTextSecondary,
+                                                    fontSize = 11.5.sp
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = CarvoGoldAccent.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = "İlana Git →",
+                                                    color = CarvoNavyPrimary,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
