@@ -387,6 +387,24 @@ router.post('/customers', async (req: AuthenticatedRequest, res: Response) => {
     if (!full_name || !phone) {
       return sendError(res, 'Müşteri adı soyadı ve telefon numarası zorunludur.', 400);
     }
+
+    // Mükerrer müşteri kontrolü (aynı telefon numarasıyla ikinci kayıt engeli)
+    const normPhone = String(phone).replace(/\D/g, '').slice(-10);
+    if (normPhone.length >= 7) {
+      const existingCustomers = await prisma.customer.findMany({
+        select: { id: true, full_name: true, phone: true },
+      });
+      const dup = existingCustomers.find(
+        (c) => String(c.phone || '').replace(/\D/g, '').slice(-10) === normPhone
+      );
+      if (dup) {
+        return sendError(
+          res,
+          `Bu telefon numarasıyla kayıtlı bir müşteri zaten mevcut (${dup.full_name}). Mükerrer kayıt engellendi.`,
+          409
+        );
+      }
+    }
     const created = await prisma.customer.create({
       data: {
         full_name: String(full_name).trim(),
@@ -445,6 +463,24 @@ router.put('/customers/:id', async (req: AuthenticatedRequest, res: Response) =>
 
     if (!full_name || !phone) {
       return sendError(res, 'Müşteri adı soyadı ve telefon numarası zorunludur.', 400);
+    }
+
+    // Mükerrer müşteri kontrolü (aynı telefon numarasıyla ikinci kayıt engeli)
+    const normPhone = String(phone).replace(/\D/g, '').slice(-10);
+    if (normPhone.length >= 7) {
+      const existingCustomers = await prisma.customer.findMany({
+        select: { id: true, full_name: true, phone: true },
+      });
+      const dup = existingCustomers.find(
+        (c) => c.id !== customerId && String(c.phone || '').replace(/\D/g, '').slice(-10) === normPhone
+      );
+      if (dup) {
+        return sendError(
+          res,
+          `Bu telefon numarasıyla kayıtlı bir müşteri zaten mevcut (${dup.full_name}). Mükerrer kayıt engellendi.`,
+          409
+        );
+      }
     }
 
     const updated = await prisma.customer.update({

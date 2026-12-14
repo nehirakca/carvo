@@ -132,7 +132,7 @@ fun AdminTeamPerformanceScreen(
         },
         bottomBar = {
             CarvoBottomBar(
-                currentRoute = "home",
+                currentRoute = "team_performance",
                 unreadNotificationCount = notifState.unreadCount + notifState.pendingApprovals.size,
                 onNavigateTab = onNavigateTab
             )
@@ -380,18 +380,6 @@ private fun TeamMemberPerformanceCard(
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (perf.soldCount > 0) Color(0xFFDCFCE7) else CarvoBackground
-                ) {
-                    Text(
-                        text = perf.commissionStatus,
-                        color = if (perf.soldCount > 0) Color(0xFF166534) else CarvoTextSecondary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }

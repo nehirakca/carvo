@@ -34,12 +34,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.example.carvo.data.api.RetrofitClient
+import com.example.carvo.data.local.DraftListingManager
 import com.example.carvo.data.model.ConsultantCreateVehicleRequest
+import com.example.carvo.data.model.CreateVehicleRequest
 import com.example.carvo.data.util.LocationHelper
 import com.example.carvo.data.util.PhotoHelper
 import com.example.carvo.ui.components.CarvoExoVideoPlayer
@@ -63,12 +67,13 @@ import java.util.Locale
 fun ConsultantAddListingScreen(
     viewModel: CarvoViewModel,
     consultantViewModel: ConsultantViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onNavigateToVehicleDetail: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentUser by viewModel.currentUser.collectAsState()
-    val isAdmin = currentUser?.role == "ADMIN"
+    val isAdmin = currentUser?.role.equals("ADMIN", ignoreCase = true) == true
 
     var currentStep by remember { mutableStateOf(1) } // 1: Araç Bilgileri, 2: Fotoğraf & Konum, 3: Onay Özeti
 
@@ -120,6 +125,86 @@ fun ConsultantAddListingScreen(
     var showStep1Errors by remember { mutableStateOf(false) }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var successMessage by remember { mutableStateOf("İlanınız yönetici onayına gönderildi") }
+    var createdVehicleId by remember { mutableStateOf<String?>(null) }
+
+    // Plaka Sorgudan Otomatik Doldurma, Donanım Etiketleri ve İlan Taslakları
+    var isLookingUpPlate by remember { mutableStateOf(false) }
+    val selectedEquipmentTags = remember { mutableStateListOf<String>() }
+    val equipmentOptions = remember {
+        listOf(
+            "Sunroof", "Deri Koltuk", "Geri Görüş Kamerası", "Apple CarPlay",
+            "Kör Nokta Uyarı", "Şerit Takip", "Adaptive Cruise", "Isıtmalı Koltuk",
+            "LED Far", "Navigasyon", "Anahtarsız Giriş", "360° Kamera"
+        )
+    }
+    val draftManager = remember { DraftListingManager(context) }
+    var savedDrafts by remember { mutableStateOf(draftManager.getDrafts()) }
+    var showDraftsDialog by remember { mutableStateOf(false) }
+
+    fun lookupAndAutofillByPlate() {
+        val cleanPlate = plate.trim().uppercase()
+        if (cleanPlate.length < 5) {
+            Toast.makeText(context, "Otomatik doldurma için geçerli bir plaka girin.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isLookingUpPlate = true
+        scope.launch {
+            try {
+                val res = RetrofitClient.vehicleApi.lookupVehicle(plate = cleanPlate)
+                isLookingUpPlate = false
+                val d = res.data
+                if (res.success && d != null) {
+                    if (d.brand.isNotBlank()) brand = d.brand
+                    if (d.seriesModel.isNotBlank()) seriesModel = d.seriesModel
+                    if (d.year in 1950..2030) year = d.year.toString()
+                    if (!d.color.isNullOrBlank()) color = d.color
+                    if (!d.fuelType.isNullOrBlank()) fuelType = d.fuelType
+                    if (!d.transmission.isNullOrBlank()) transmission = d.transmission
+                    if (!d.damageStatus.isNullOrBlank()) damageStatus = d.damageStatus
+                    tramerAmount = d.tramerTotalAmount.toLong().toString()
+                    if (!d.inspectionValidUntil.isNullOrBlank()) inspectionValidUntil = d.inspectionValidUntil
+                    d.lastInspectionKm?.filter { it.isDigit() }?.takeIf { it.isNotBlank() }?.let { km = it }
+                    Toast.makeText(context, "Plaka sorgusundan araç bilgileri otomatik dolduruldu.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, res.message ?: "Plaka için kayıt bulunamadı.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                isLookingUpPlate = false
+                Toast.makeText(context, e.localizedMessage ?: "Plaka sorgulanamadı", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun saveCurrentAsDraft() {
+        val draftReq = CreateVehicleRequest(
+            plate = plate.trim().uppercase().ifBlank { "TASLAK" },
+            vin = "",
+            brand = brand.trim().ifBlank { "Belirtilmedi" },
+            seriesModel = seriesModel.trim().ifBlank { "Model" },
+            year = year.toIntOrNull() ?: 2023,
+            km = km.toIntOrNull() ?: 0,
+            fuelType = fuelType,
+            transmission = transmission,
+            bodyType = bodyType,
+            color = color.trim().ifBlank { null },
+            enginePowerHp = enginePowerHp.toIntOrNull(),
+            engineCapacityCc = engineCapacityCc.toIntOrNull(),
+            traction = traction,
+            price = price.toDoubleOrNull() ?: 0.0,
+            costPrice = null,
+            acquisitionType = acquisitionType,
+            damageStatus = damageStatus.trim().ifBlank { null },
+            tramerAmount = tramerAmount.toDoubleOrNull() ?: 0.0,
+            inspectionValidUntil = inspectionValidUntil.trim().ifBlank { null },
+            coverImageUrl = null,
+            imagesJson = null,
+            locationCity = locationCity.trim().ifBlank { null },
+            locationDistrict = locationDistrict.trim().ifBlank { null },
+            locationAddress = locationAddress.trim().ifBlank { null }
+        )
+        savedDrafts = draftManager.saveDraft(draftReq, photos.toList(), null)
+        Toast.makeText(context, "İlan taslaklara kaydedildi (${savedDrafts.size} taslak).", Toast.LENGTH_SHORT).show()
+    }
 
     val isPlateInvalid = plate.trim().isBlank()
     val isBrandInvalid = brand.trim().isBlank()
@@ -179,7 +264,7 @@ fun ConsultantAddListingScreen(
         }
     }
 
-    // Kamera Başlatıcı — Fotoğraf çekildiği an GPS konumunu otomatik doldurur (CAMERA_LIVE)
+    // Kamera Başlatıcı — Her çekimde yeni fotoğraf ekler (2, 3, 4+ sınırsız); ilk çekimde GPS konumunu otomatik doldurur
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -188,9 +273,15 @@ fun ConsultantAddListingScreen(
             photos.add(uri.toString())
             if (photos.size == 1) selectedCoverIndex = 0
             mediaSource = "CAMERA_LIVE"
-            Toast.makeText(context, "Fotoğraf çekildi, konum otomatik alınıyor...", Toast.LENGTH_SHORT).show()
-            if (LocationHelper.hasLocationPermission(context)) {
+            if (photos.size == 1 && locationLat == null && LocationHelper.hasLocationPermission(context)) {
+                Toast.makeText(context, "1. fotoğraf çekildi, konum otomatik alınıyor...", Toast.LENGTH_SHORT).show()
                 fetchGpsLocation(silent = false)
+            } else {
+                Toast.makeText(
+                    context,
+                    "${photos.size}. fotoğraf kamera ile eklendi.",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -218,9 +309,9 @@ fun ConsultantAddListingScreen(
         }
     }
 
-    // Galeri Seçici — Çoklu Fotoğraf Seçimi (15 adede kadar) + tekrar seçerek yeni fotoğraflar eklenebilir
+    // Galeri Seçici — Çoklu Fotoğraf Seçimi (20 adede kadar) + tekrar seçerek yeni fotoğraflar eklenebilir
     val galleryPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(15)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20)
     ) { uris ->
         if (uris.isNotEmpty()) {
             var addedCount = 0
@@ -344,6 +435,100 @@ fun ConsultantAddListingScreen(
         )
     }
 
+    if (showDraftsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDraftsDialog = false },
+            containerColor = CarvoCardSurface,
+            title = {
+                Text(
+                    text = "İlan Taslakları (${savedDrafts.size})",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                if (savedDrafts.isEmpty()) {
+                    Text(
+                        text = "Henüz kaydedilmiş bir ilan taslağınız yok. Üst bardaki 'Taslak Kaydet' ikonuyla mevcut formu saklayabilirsiniz.",
+                        color = CarvoTextSecondary,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        savedDrafts.forEach { draft ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = CarvoBackground,
+                                border = BorderStroke(1.dp, CarvoBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${draft.request.year} ${draft.request.brand} ${draft.request.seriesModel}",
+                                            color = CarvoNavyDark,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "${draft.request.plate} • ${draft.savedAt}",
+                                            color = CarvoTextSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                plate = if (draft.request.plate == "TASLAK") "" else draft.request.plate
+                                                brand = if (draft.request.brand == "Belirtilmedi") "" else draft.request.brand
+                                                seriesModel = if (draft.request.seriesModel == "Model") "" else draft.request.seriesModel
+                                                year = draft.request.year.toString()
+                                                km = draft.request.km.toString()
+                                                fuelType = draft.request.fuelType
+                                                transmission = draft.request.transmission
+                                                draft.request.bodyType?.let { bodyType = it }
+                                                draft.request.color?.let { color = it }
+                                                if (draft.request.price > 0) price = draft.request.price.toLong().toString()
+                                                draft.request.damageStatus?.let { damageStatus = it }
+                                                tramerAmount = (draft.request.tramerAmount ?: 0.0).toLong().toString()
+                                                draft.request.locationCity?.let { locationCity = it }
+                                                draft.request.locationDistrict?.let { locationDistrict = it }
+                                                draft.request.locationAddress?.let { locationAddress = it }
+                                                photos.clear()
+                                                photos.addAll(draft.localPhotoUris)
+                                                showDraftsDialog = false
+                                                currentStep = 1
+                                                Toast.makeText(context, "Taslak forma yüklendi.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        ) {
+                                            Text("Yükle", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        }
+                                        IconButton(
+                                            onClick = { savedDrafts = draftManager.removeDraft(draft.id) },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Sil", tint = Color(0xFFC62828), modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDraftsDialog = false }) {
+                    Text("Kapat", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     if (showSuccessDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -361,7 +546,7 @@ fun ConsultantAddListingScreen(
             },
             title = {
                 Text(
-                    text = "İlanınız Yönetici Onayına Gönderildi",
+                    text = if (isAdmin) "İlanınız Yayınlandı" else "İlanınız Yönetici Onayına Gönderildi",
                     color = CarvoNavyPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
@@ -369,20 +554,38 @@ fun ConsultantAddListingScreen(
             },
             text = {
                 Text(
-                    text = "$successMessage\n\nAraç kaydınız 'Yönetici Onayı Bekliyor' statüsünde portföyünüze eklendi ve Carvo yöneticilerine onay bildirimi iletildi.",
+                    text = if (isAdmin) {
+                        "$successMessage\n\nAraç kaydınız 'Satışta (ACTIVE)' statüsünde doğrudan portföye eklendi."
+                    } else {
+                        "$successMessage\n\nAraç kaydınız 'Yönetici Onayı Bekliyor' statüsünde portföyünüze eklendi ve Carvo yöneticilerine onay bildirimi iletildi."
+                    },
                     color = CarvoTextSecondary,
                     fontSize = 13.sp
                 )
             },
             confirmButton = {
-                Button(
+                if (!createdVehicleId.isNullOrBlank()) {
+                    Button(
+                        onClick = {
+                            val targetId = createdVehicleId!!
+                            showSuccessDialog = false
+                            onNavigateToVehicleDetail(targetId)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
+                    ) {
+                        Text("İlanı Gör", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
                     onClick = {
                         showSuccessDialog = false
                         onNavigateBack()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
+                    border = BorderStroke(1.dp, CarvoNavyPrimary)
                 ) {
-                    Text("Tamam", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                    Text("Kapat", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -391,6 +594,15 @@ fun ConsultantAddListingScreen(
     fun submitListing() {
         if (!validateStep1(showToast = true)) {
             currentStep = 1
+            return
+        }
+        if (photos.size < 2) {
+            Toast.makeText(
+                context,
+                "İlan yayınlamak için en az 2 araç fotoğrafı eklemelisiniz (${photos.size}/2).",
+                Toast.LENGTH_LONG
+            ).show()
+            currentStep = 2
             return
         }
         val parsedPrice = price.trim().toDouble()
@@ -419,7 +631,16 @@ fun ConsultantAddListingScreen(
             damageStatus = damageStatus.trim().ifBlank { buildDamageSummaryFromExpertise(expertiseMap) },
             expertiseJson = serializeExpertiseMap(expertiseMap),
             engineMechanicStatus = engineMechanicStatus,
-            mechanicNotes = mechanicNotes.trim().ifBlank { null },
+            mechanicNotes = buildString {
+                if (selectedEquipmentTags.isNotEmpty()) {
+                    append("Donanımlar: ${selectedEquipmentTags.joinToString(", ")}")
+                }
+                val cleanNote = mechanicNotes.trim()
+                if (cleanNote.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
+                    append(cleanNote)
+                }
+            }.ifBlank { null },
             tramerAmount = tramerAmount.toDoubleOrNull() ?: 0.0,
             inspectionValidUntil = inspectionValidUntil.trim().ifBlank { null },
             mediaSource = mediaSource ?: "GALLERY_PICKER",
@@ -444,11 +665,12 @@ fun ConsultantAddListingScreen(
             selectedCoverIndex = selectedCoverIndex,
             exteriorVideoUri = exteriorVideoUri,
             interiorVideoUri = interiorVideoUri
-        ) { success, msg ->
+        ) { success, msg, newId ->
             isSubmitting = false
             if (success) {
                 viewModel.fetchVehicles()
                 successMessage = msg
+                createdVehicleId = newId
                 showSuccessDialog = true
             } else {
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
@@ -471,6 +693,19 @@ fun ConsultantAddListingScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = CarvoCardSurface)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { saveCurrentAsDraft() }) {
+                        Icon(Icons.Default.Save, contentDescription = "Taslak Kaydet", tint = CarvoGoldAccent)
+                    }
+                    TextButton(onClick = { showDraftsDialog = true }) {
+                        Text(
+                            text = "Taslaklar (${savedDrafts.size})",
+                            color = CarvoGoldLight,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CarvoNavyPrimary)
@@ -522,18 +757,44 @@ fun ConsultantAddListingScreen(
                                     fontSize = 15.sp
                                 )
 
-                                OutlinedTextField(
-                                    value = plate,
-                                    onValueChange = { plate = it.uppercase() },
-                                    label = { Text("Plaka *") },
-                                    placeholder = { Text("34 CRV 2026") },
-                                    isError = showStep1Errors && isPlateInvalid,
-                                    supportingText = if (showStep1Errors && isPlateInvalid) {
-                                        { Text("Plaka zorunludur", fontSize = 10.sp) }
-                                    } else null,
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = plate,
+                                        onValueChange = { plate = it.uppercase() },
+                                        label = { Text("Plaka *") },
+                                        placeholder = { Text("34 CRV 2026") },
+                                        isError = showStep1Errors && isPlateInvalid,
+                                        supportingText = if (showStep1Errors && isPlateInvalid) {
+                                            { Text("Plaka zorunludur", fontSize = 10.sp) }
+                                        } else null,
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        onClick = { lookupAndAutofillByPlate() },
+                                        enabled = !isLookingUpPlate,
+                                        colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                        modifier = Modifier.height(54.dp)
+                                    ) {
+                                        if (isLookingUpPlate) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = CarvoGoldAccent
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.Search, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Doldur", color = CarvoGoldLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
@@ -730,12 +991,58 @@ fun ConsultantAddListingScreen(
                                     )
                                 }
 
+                                // Donanım Etiketleri (Çoklu Seçilebilir Çipler)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "Donanım Etiketleri (${selectedEquipmentTags.size} seçili)",
+                                        color = CarvoNavyPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp
+                                    )
+                                    equipmentOptions.chunked(3).forEach { rowTags ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            rowTags.forEach { tag ->
+                                                val isChosen = selectedEquipmentTags.contains(tag)
+                                                FilterChip(
+                                                    selected = isChosen,
+                                                    onClick = {
+                                                        if (isChosen) selectedEquipmentTags.remove(tag)
+                                                        else selectedEquipmentTags.add(tag)
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = tag,
+                                                            fontSize = 10.5.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = CarvoNavyPrimary,
+                                                        selectedLabelColor = CarvoGoldLight
+                                                    ),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 OutlinedTextField(
                                     value = mechanicNotes,
                                     onValueChange = { mechanicNotes = it },
-                                    label = { Text("Danışman / Ekspertiz Notları") },
+                                    label = { Text("İlan Açıklaması (Boş bırakılırsa AI oluşturur)") },
+                                    placeholder = {
+                                        Text(
+                                            "Boş bırakırsanız Carvo AI bu araca özel profesyonel bir ilan açıklaması oluşturur...",
+                                            fontSize = 12.sp
+                                        )
+                                    },
                                     minLines = 2,
-                                    maxLines = 3,
+                                    maxLines = 4,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -753,14 +1060,32 @@ fun ConsultantAddListingScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Fotoğraf Ekleme (En az 2 görsel)",
+                                        color = CarvoNavyPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (photos.size >= 2) Color(0xFFDCFCE7) else Color(0xFFFFF3E0)
+                                    ) {
+                                        Text(
+                                            text = if (photos.size >= 2) "${photos.size} Fotoğraf ✓" else "${photos.size} / Min. 2",
+                                            color = if (photos.size >= 2) Color(0xFF166534) else Color(0xFFE65100),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = "Fotoğraf Ekleme (2 Akıllı Medya Akışı)",
-                                    color = CarvoNavyPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                                Text(
-                                    text = "Birden fazla fotoğraf ekleyebilirsiniz. Kamera ile çekimde konum otomatik damgalanır; galeriden çoklu seçim yapabilir veya tekrar dokunarak yeni fotoğraf ekleyebilirsiniz.",
+                                    text = "En az 2 fotoğraf zorunludur; dilediğiniz kadar (2, 3, 5, 20+) fotoğrafı hem kamera ile art arda çekerek hem galeriden çoklu seçerek ekleyebilirsiniz.",
                                     color = CarvoTextSecondary,
                                     fontSize = 12.sp
                                 )
@@ -797,7 +1122,12 @@ fun ConsultantAddListingScreen(
                                     ) {
                                         Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Kamera ile Çek", color = CarvoCardSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = if (photos.isEmpty()) "Kamera ile Çek" else "Kamera (+1 Çek)",
+                                            color = CarvoCardSurface,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
 
                                     // 2. GALERİDEN SEÇ (GALLERY_PICKER)
@@ -816,7 +1146,12 @@ fun ConsultantAddListingScreen(
                                     ) {
                                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Galeriden Seç", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = if (photos.isEmpty()) "Galeriden Seç" else "Galeriden Ekle",
+                                            color = CarvoNavyPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
 
@@ -1305,11 +1640,12 @@ fun ConsultantAddListingScreen(
                         OutlinedButton(
                             onClick = { currentStep-- },
                             border = BorderStroke(1.dp, CarvoNavyPrimary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .weight(0.85f)
+                                .heightIn(min = 52.dp)
                         ) {
-                            Text("Geri", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                            Text("Geri", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1)
                         }
                     }
 
@@ -1319,14 +1655,23 @@ fun ConsultantAddListingScreen(
                                 if (currentStep == 1 && !validateStep1(showToast = true)) {
                                     return@Button
                                 }
+                                if (currentStep == 2 && photos.size < 2) {
+                                    Toast.makeText(
+                                        context,
+                                        "Devam etmek için en az 2 araç fotoğrafı eklemelisiniz (${photos.size}/2).",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    return@Button
+                                }
                                 currentStep++
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .weight(1.5f)
-                                .height(48.dp)
+                                .weight(1.75f)
+                                .heightIn(min = 52.dp)
                         ) {
-                            Text("Devam Et", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
+                            Text("Devam Et", color = CarvoGoldLight, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1)
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(Icons.Default.ArrowForward, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
                         }
@@ -1335,9 +1680,10 @@ fun ConsultantAddListingScreen(
                             onClick = { submitListing() },
                             enabled = !isSubmitting,
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .weight(1.5f)
-                                .height(48.dp)
+                                .weight(1.85f)
+                                .heightIn(min = 52.dp)
                         ) {
                             if (isSubmitting) {
                                 CircularProgressIndicator(
@@ -1346,12 +1692,15 @@ fun ConsultantAddListingScreen(
                                     color = CarvoNavyDark
                                 )
                             } else {
-                                Icon(Icons.Default.Send, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Send, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (isAdmin) "İlanı Yayınla" else "Yönetici Onayına Gönder",
                                     color = CarvoNavyDark,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

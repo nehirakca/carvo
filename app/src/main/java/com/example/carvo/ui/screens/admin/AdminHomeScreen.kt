@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.ui.components.CarvoBottomBar
+import com.example.carvo.ui.screens.NearbyListingsBannerCard
 import com.example.carvo.ui.screens.consultant.AddListingMockupIcon
 import com.example.carvo.ui.screens.consultant.AppointmentsMockupIcon
 import com.example.carvo.ui.screens.consultant.ArchiveMockupIcon
@@ -190,6 +191,11 @@ fun AdminHomeScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Çevremdeki İlanları Gör (Harita)
+                NearbyListingsBannerCard(
+                    onClick = { onNavigate("nearby_listings") }
+                )
+
                 // SATIR 1: Araç Sorgulama (1f) + Platformlar (2f)
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -38,6 +38,7 @@ import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.model.Vehicle
 import com.example.carvo.ui.navigation.Screen
+import com.example.carvo.ui.screens.NearbyListingsBannerCard
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.CustomerViewModel
@@ -260,6 +261,69 @@ fun CustomerHomeScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
+                    }
+                }
+
+                // Çevremdeki İlanları Gör (Harita)
+                NearbyListingsBannerCard(
+                    onClick = { onNavigate(Screen.NearbyListings.route) }
+                )
+
+                // Aracımı Sat / Takas Teklifi Ver Kartı
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigate(Screen.SellTradeIn.route) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                    border = BorderStroke(1.dp, CarvoNavyPrimary.copy(alpha = 0.25f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(CarvoGoldAccent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = CarvoNavyPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Aracımı Sat / Takas Teklifi Ver",
+                                    color = CarvoNavyDark,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Aracın için anında Carvo uzman değerlemesi ve takas teklifi al",
+                                    color = CarvoTextSecondary,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = CarvoGoldAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
 

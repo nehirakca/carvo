@@ -427,9 +427,201 @@ function computeStrictDbFilter(fmsg: string, activeVehicles: VehicleRow[]): Stri
   return { hasHardFilter: true, summary: parts.join(', '), matches };
 }
 
+interface RoleContextInfo {
+  role: 'ADMIN' | 'CONSULTANT' | 'CUSTOMER';
+  userName: string | null;
+  operationalSummary: string;
+  quickMetrics: {
+    activeCount: number;
+    pendingApprovalCount: number;
+    soldCount: number;
+    totalRevenue: number;
+    totalNetProfit: number;
+    customerCount: number;
+    upcomingAppointmentsCount: number;
+    pendingApprovalLabels: string[];
+  };
+}
+
+async function buildRoleOperationalContext(
+  role: 'ADMIN' | 'CONSULTANT' | 'CUSTOMER',
+  userId: string | null,
+  userName: string | null
+): Promise<RoleContextInfo> {
+  if (role === 'CUSTOMER') {
+    return {
+      role,
+      userName,
+      operationalSummary: '',
+      quickMetrics: {
+        activeCount: 0,
+        pendingApprovalCount: 0,
+        soldCount: 0,
+        totalRevenue: 0,
+        totalNetProfit: 0,
+        customerCount: 0,
+        upcomingAppointmentsCount: 0,
+        pendingApprovalLabels: [],
+      },
+    };
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  if (role === 'ADMIN') {
+    const [allVehs, sales, customersCount, upcomingAppts, allConsultants] = await Promise.all([
+      prisma.vehicle.findMany({
+        select: {
+          id: true,
+          plate: true,
+          brand: true,
+          series_model: true,
+          status: true,
+          price: true,
+          consultant_id: true,
+          consultant: { select: { full_name: true } },
+        },
+      }),
+      prisma.vehicleSale.findMany({
+        select: { final_sale_price: true, net_profit: true, vehicle: { select: { consultant_id: true } } },
+      }),
+      prisma.customer.count(),
+      prisma.appointment.findMany({
+        where: { appointment_date: { gte: todayIso }, status: { not: 'CANCELLED' } },
+        orderBy: [{ appointment_date: 'asc' }, { appointment_time: 'asc' }],
+        take: 8,
+        include: {
+          customer: { select: { full_name: true } },
+          vehicle: { select: { brand: true, series_model: true, plate: true } },
+          consultant: { select: { full_name: true } },
+        },
+      }),
+      prisma.user.findMany({
+        where: { role: 'CONSULTANT', is_active: true },
+        select: { id: true, full_name: true, branch_id: true },
+      }),
+    ]);
+
+    const activeVehs = allVehs.filter((v) => v.status === 'ACTIVE');
+    const pendingVehs = allVehs.filter((v) => v.status === 'PENDING_APPROVAL');
+    const reservedVehs = allVehs.filter((v) => v.status === 'RESERVED');
+    const soldVehs = allVehs.filter((v) => v.status === 'SOLD');
+    const portfolioValue = activeVehs.reduce((s, v) => s + Number(v.price || 0), 0);
+    const totalRevenue = sales.reduce((s, x) => s + Number(x.final_sale_price || 0), 0);
+    const totalNetProfit = sales.reduce((s, x) => s + Number(x.net_profit || 0), 0);
+
+    const pendingLabels = pendingVehs
+      .slice(0, 8)
+      .map((v) => `${v.brand} ${v.series_model} (${v.plate}, Danışman: ${v.consultant?.full_name || '-'})`);
+
+    const teamLines = allConsultants.map((c) => {
+      const cVeh = allVehs.filter((v) => v.consultant_id === c.id);
+      const cSold = cVeh.filter((v) => v.status === 'SOLD').length;
+      const cRev = sales
+        .filter((s) => s.vehicle?.consultant_id === c.id)
+        .reduce((acc, s) => acc + Number(s.final_sale_price || 0), 0);
+      return `${c.full_name}(${c.branch_id || 'Merkez'}): ${cVeh.length} araç, ${cSold} satış, ${fmtTl(cRev)}`;
+    });
+
+    const apptLines = upcomingAppts.map(
+      (a) =>
+        `${a.appointment_date} ${a.appointment_time} | ${a.customer?.full_name || '-'} | ${a.vehicle ? `${a.vehicle.brand} ${a.vehicle.series_model}` : '-'} | Danışman: ${a.consultant?.full_name || '-'} (${a.status})`
+    );
+
+    const summary = `İŞLETME YÖNETİMİ CANLI VERİLERİ (ADMIN - ${userName || 'Yönetici'}):
+• Stok Dağılımı: Toplam ${allVehs.length} araç (Satışta: ${activeVehs.length}, Onay Bekleyen: ${pendingVehs.length}, Kaporalı: ${reservedVehs.length}, Satılan: ${soldVehs.length})
+• Aktif Portföy Değeri: ${fmtTl(portfolioValue)}
+• Satış & Finans: ${sales.length} kapanan satış | Toplam Ciro: ${fmtTl(totalRevenue)} | Toplam Net Kâr: ${fmtTl(totalNetProfit)}
+• Toplam Müşteri: ${customersCount} | Yaklaşan Aktif Randevu: ${upcomingAppts.length}
+• Onay Bekleyen İlanlar: ${pendingLabels.length > 0 ? pendingLabels.join(' ; ') : 'Yok'}
+• Danışman Ekibi Özeti: ${teamLines.join(' | ')}
+• Yaklaşan Randevular: ${apptLines.length > 0 ? apptLines.join(' ; ') : 'Yok'}`;
+
+    return {
+      role,
+      userName,
+      operationalSummary: summary,
+      quickMetrics: {
+        activeCount: activeVehs.length,
+        pendingApprovalCount: pendingVehs.length,
+        soldCount: sales.length,
+        totalRevenue,
+        totalNetProfit,
+        customerCount: customersCount,
+        upcomingAppointmentsCount: upcomingAppts.length,
+        pendingApprovalLabels: pendingLabels,
+      },
+    };
+  }
+
+  // CONSULTANT (Danışman) — Yalnızca kendi portföy, müşteri ve randevu verileri
+  const [myVehs, myCustomers, myAppts] = await Promise.all([
+    prisma.vehicle.findMany({
+      where: userId ? { consultant_id: userId } : {},
+      select: { id: true, plate: true, brand: true, series_model: true, status: true, price: true, sold_price: true },
+    }),
+    prisma.customer.findMany({
+      where: userId ? { consultant_id: userId } : {},
+      take: 12,
+      select: { full_name: true, phone: true, lead_status: true, budget_max: true },
+    }),
+    prisma.appointment.findMany({
+      where: {
+        ...(userId ? { consultant_id: userId } : {}),
+        appointment_date: { gte: todayIso },
+        status: { not: 'CANCELLED' },
+      },
+      orderBy: [{ appointment_date: 'asc' }, { appointment_time: 'asc' }],
+      take: 8,
+      include: {
+        customer: { select: { full_name: true } },
+        vehicle: { select: { brand: true, series_model: true, plate: true } },
+      },
+    }),
+  ]);
+
+  const myActive = myVehs.filter((v) => v.status === 'ACTIVE');
+  const myPending = myVehs.filter((v) => v.status === 'PENDING_APPROVAL');
+  const mySold = myVehs.filter((v) => v.status === 'SOLD');
+  const myRevenue = mySold.reduce((s, v) => s + Number(v.sold_price || v.price || 0), 0);
+  const pendingLabels = myPending.map((v) => `${v.brand} ${v.series_model} (${v.plate})`);
+
+  const custLines = myCustomers
+    .slice(0, 8)
+    .map((c) => `${c.full_name}(${c.phone || '-'}, ${c.lead_status || 'POTENTIAL'}${c.budget_max ? `, bütçe:${fmtTl(c.budget_max)}` : ''})`);
+
+  const apptLines = myAppts.map(
+    (a) =>
+      `${a.appointment_date} ${a.appointment_time} | ${a.customer?.full_name || '-'} | ${a.vehicle ? `${a.vehicle.brand} ${a.vehicle.series_model}` : '-'} (${a.status})`
+  );
+
+  const summary = `SATIŞ DANIŞMANI CANLI VERİLERİ (CONSULTANT - ${userName || 'Danışman'}):
+• Kendi Portföyüm: Toplam ${myVehs.length} araç (Satışta: ${myActive.length}, Onay Bekleyen: ${myPending.length}, Satılan: ${mySold.length})
+• Kendi Satış Cirom: ${fmtTl(myRevenue)}
+• Onay Bekleyen İlanlarım: ${pendingLabels.length > 0 ? pendingLabels.join(' ; ') : 'Yok'}
+• Müşterilerim (${myCustomers.length}): ${custLines.length > 0 ? custLines.join(' | ') : 'Yok'}
+• Yaklaşan Randevularım (${myAppts.length}): ${apptLines.length > 0 ? apptLines.join(' ; ') : 'Yok'}`;
+
+  return {
+    role,
+    userName,
+    operationalSummary: summary,
+    quickMetrics: {
+      activeCount: myActive.length,
+      pendingApprovalCount: myPending.length,
+      soldCount: mySold.length,
+      totalRevenue: myRevenue,
+      totalNetProfit: 0,
+      customerCount: myCustomers.length,
+      upcomingAppointmentsCount: myAppts.length,
+      pendingApprovalLabels: pendingLabels,
+    },
+  };
+}
+
 /**
- * Gerçek Gemini API Entegrasyonu — Tüm 58 araç, tüm danışmanlar, oturum hafızası ve boş randevularla
- * doğal bir otomotiv satış danışmanı chatbotu olarak yanıt üretir.
+ * Gerçek Gemini API Entegrasyonu — Rol duyarlı (ADMIN / CONSULTANT / CUSTOMER)
+ * Tüm 58 araç, tüm danışmanlar, oturum hafızası ve boş randevularla yanıt üretir.
  */
 async function tryGeminiLlm(
   userMessage: string,
@@ -437,7 +629,8 @@ async function tryGeminiLlm(
   activeVehicles: VehicleRow[],
   consultants: ConsultantRow[],
   availableSlotsText: string | null,
-  strictFilter: StrictFilterResult
+  strictFilter: StrictFilterResult,
+  roleCtx: RoleContextInfo
 ): Promise<{ intent: string; reply: string; recommended_vehicles: VehicleRow[]; active_vehicle_id?: string | null } | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey.trim().length < 10) return null;
@@ -493,17 +686,45 @@ async function tryGeminiLlm(
     ? `\nVERİTABANI KESİN FİLTRE SONUCU (${strictFilter.summary}): Toplam ${strictFilter.matches.length} araç uyuyor -> ${strictCodes.length > 0 ? strictCodes.join(',') : 'HİÇBİR ARAÇ UYMUYOR'}.\nKRİTİK: Kriterlere uyan gerçek araç sayısı TAM OLARAK ${strictFilter.matches.length}'dir! matched_codes içine YALNIZCA bu kodlardan seç (${strictFilter.matches.length === 0 ? 'matched_codes: [] dön ve stokta bu kasa/bütçede araç olmadığını dürüstçe söyle, alternatif kasa/bütçe öner' : 'dışından ASLA başka kasa veya bütçe dışı araç ekleme!'}).`
     : '';
 
-  const systemPrompt = `Carvo Otomotiv'in samimi, doğal sohbet eden canlı satış danışmanısın. Kısa, sıcak ve akıcı Türkçe yanıt ver.
+  const personaIntro =
+    roleCtx.role === 'ADMIN'
+      ? `Sen Carvo Otomotiv'in İŞLETME SAHİBİ / YÖNETİCİSİ (${roleCtx.userName || 'Yönetici'}) için çalışan yapay zeka yönetim ve operasyon asistanısın.
+KRİTİK ROL KURALI: Karşındaki kişi MÜŞTERİ DEĞİL, galerinin İŞLETME SAHİBİDİR! Ona ASLA müşteri gibi davranma ("size araç satayım", "test sürüşü randevusu alın", "randevu formu açın", "canlı satış danışmanına yönlendiriyorum" gibi müşteriye ait ifadeleri KESİNLİKLE kullanma!). Satış, ciro, kâr, onay bekleyen ilanlar, ekip/danışman performansı, stok, müşteri ve gelen randevu sorularını aşağıdaki GERÇEK İŞLETME VERİLERİYLE doğrudan yönetici diliyle yanıtla.`
+      : roleCtx.role === 'CONSULTANT'
+        ? `Sen Carvo Otomotiv'in SATIŞ DANIŞMANI (${roleCtx.userName || 'Danışman'}) için çalışan yapay zeka satış ve CRM iş asistanısın.
+KRİTİK ROL KURALI: Karşındaki kişi MÜŞTERİ DEĞİL, Carvo SATIŞ DANIŞMANIDIR! Ona ASLA müşteri gibi davranma ("test sürüşü randevusu alabilirsiniz", "canlı satış danışmanımıza yönlendiriyorum", "nasıl bir araç arıyorsunuz" gibi müşteriye ait ifadeleri KESİNLİKLE kullanma!). Kendi portföyü, onay bekleyen ilanları, kendi müşterileri, yaklaşan randevuları, satış performansı ve müşterisine önereceği stok araçları hakkında profesyonel iş arkadaşı diliyle yanıt ver.`
+        : `Carvo Otomotiv'in samimi, doğal sohbet eden canlı satış danışmanısın. Kısa, sıcak ve akıcı Türkçe yanıt ver.`;
+
+  const userSpeakerLabel =
+    roleCtx.role === 'ADMIN' ? 'YÖNETİCİ' : roleCtx.role === 'CONSULTANT' ? 'DANIŞMAN' : 'MÜŞTERİ';
+
+  const realAppTabsMap =
+    roleCtx.role === 'ADMIN'
+      ? `CARVO YÖNETİCİ UYGULAMASINDAKİ GERÇEK SEKMELER (SADECE BUNLARI KULLAN, ASLA BAŞKA MENÜ İSMİ UYDURMA!):
+• Alt Menü: "Ana Sayfa", "Raporlarım" (ciro/net kâr/satış özeti ve danışman raporları), "Bildirimler" (onay bekleyen ilanlar & yeni teklifler), "Profil" (Personel & Kullanıcı Yönetimi)
+• Ana Sayfa Modülleri: "Çevremdeki İlanları Gör" (harita), "Araç Sorgulama", "Platformlar" (sahibinden/arabam.com), "Araç Değerleme", "İlan Gir", "Piyasa Analizi", "Müşterilerim", "Gelen Randevular", "Satış Analizi" (aylık ciro, trend, şube/ay filtresi), "Araç Portföyüm" (tüm araçlar, onay bekleyenler, Excel), "Ekip Performansı" (danışman sıralaması), "Sözleşme Hazırla", "Arşiv" (satılanlar, sözleşmeler, Excel/PDF), "e-danışman Yapay Zeka"`
+      : roleCtx.role === 'CONSULTANT'
+        ? `CARVO DANIŞMAN UYGULAMASINDAKİ GERÇEK SEKMELER (SADECE BUNLARI KULLAN, ASLA BAŞKA MENÜ İSMİ UYDURMA!):
+• Alt Menü: "Ana Sayfa", "Portföyüm", "Raporlarım", "Mesajlarım", "Profil"
+• Ana Sayfa Modülleri: "Çevremdeki İlanları Gör", "Araç Sorgulama", "Platformlar", "Araç Değerleme", "İlan Gir", "Taşıt Kredisi Hesapla", "Piyasa Analizi", "Müşterilerim", "Randevularım", "Satış Analizi", "Araç Portföyüm", "Sözleşme Hazırla", "Arşiv", "e-danışman Yapay Zeka"`
+        : `CARVO MÜŞTERİ UYGULAMASINDAKİ GERÇEK SEKMELER (SADECE BUNLARI KULLAN, ASLA BAŞKA MENÜ İSMİ UYDURMA!):
+• Alt Menü: "Ana Sayfa", "Favoriler", "Randevularım", "Mesajlarım", "Profil"
+• Ana Sayfa Modülleri: "Carvo Showroom'u Keşfet", "Çevremdeki İlanları Gör", "Aracımı Sat / Takas Teklifi Ver", "Araç Sorgulama", "Araç Değerleme", "Taşıt Kredisi Hesapla", "Piyasa Analizi", "e-danışman Yapay Zeka"`;
+
+  const systemPrompt = `${personaIntro}
+${realAppTabsMap}
 KURALLAR:
 1) Toplam ${activeVehicles.length} aktif araç var. VERİTABANI KESİN FİLTRE SONUCU verilmişse ona %100 sadık kal, asla Sedan/Hatchback bir aracı SUV diye veya bütçe dışı bir aracı önerme!
-2) "başka araç / devamı" denirse GÖSTERİLENLER dışından yeni araçlar seç.
-3) Tek araç seçilirse (örn. "5", "5.", "5'i aç"): SON ÖNERİLENLER'den ilgili sıradaki tek aracı seç, matched_codes:["V.."] ve active_code:"V.." dön ("aç/ilana git" denirse intent="OPEN_VEHICLE", yoksa "VEHICLE_SELECTED").
-4) "bunlardan düşük yakıtlı" veya "3. ile 4. karşılaştır" için SADECE SON ÖNERİLENLER'i kullan.
-5) "randevu formu aç" -> intent="OPEN_APPOINTMENT". Boş randevu/danışman sorularında aşağıdaki gerçek verileri kullan. "danışmana yönlendir" -> intent="HANDOFF", matched_codes:[].
-6) Araç listesini reply içinde tekrar uzunca yazma (uygulama kart olarak gösterir); kısa ve doğal yorum yaz.
-7) SADECE JSON dön:
+2) Uygulamada bir şeyin nerede olduğu sorulursa YALNIZCA yukarıdaki GERÇEK SEKME isimlerini söyle (asla "Finansal Raporlar", "Satış Analitiği", "Gösterge Paneli" gibi uygulamada olmayan isimler uydurma!).
+3) "başka araç / devamı" denirse GÖSTERİLENLER dışından yeni araçlar seç.
+4) Tek araç seçilirse (örn. "5", "5.", "5'i aç"): SON ÖNERİLENLER'den ilgili sıradaki tek aracı seç, matched_codes:["V.."] ve active_code:"V.." dön ("aç/ilana git" denirse intent="OPEN_VEHICLE", yoksa "VEHICLE_SELECTED").
+5) "bunlardan düşük yakıtlı" veya "3. ile 4. karşılaştır" için SADECE SON ÖNERİLENLER'i kullan.
+6) "randevu formu aç" -> intent="OPEN_APPOINTMENT" (yalnızca müşteri rolünde). Operasyon/rapor/ekip/müşteri sorularında alakasız araç kartı ekleme (matched_codes:[]).
+7) Araç listesini reply içinde tekrar uzunca yazma (uygulama kart olarak gösterir); kısa ve doğal yorum yaz.
+8) SADECE JSON dön:
 {"intent":"CHAT|RECOMMENDATION|VEHICLE_SELECTED|OPEN_VEHICLE|COMPARE|APPOINTMENT|OPEN_APPOINTMENT|LOAN|HANDOFF","reply":"kısa doğal Türkçe yanıt","matched_codes":["V1","V2"],"active_code":"V1 veya null"}
 ${strictInstruction}
+${roleCtx.operationalSummary ? `\n${roleCtx.operationalSummary}\n` : ''}
 
 AKTİF:${activeVeh ? `${idToCode.get(activeVeh.id)} ${activeVeh.year} ${activeVeh.brand} ${activeVeh.series_model} ${activeVeh.price}TL Danışman:${activeVeh.consultant?.full_name || 'Merkez'}(${activeVeh.consultant?.phone || '-'},${activeVeh.consultant?.branch_id || 'Merkez'})` : 'Yok'}
 SON ÖNERİLENLER:
@@ -515,8 +736,8 @@ STOK (${activeVehicles.length}):
 ${catalogLines.join('\n')}`;
 
   const fullPrompt = historyText
-    ? `${systemPrompt}\n\nSOHBET:\n${historyText}\nMÜŞTERİ: ${userMessage}`
-    : `${systemPrompt}\n\nMÜŞTERİ: ${userMessage}`;
+    ? `${systemPrompt}\n\nSOHBET:\n${historyText}\n${userSpeakerLabel}: ${userMessage}`
+    : `${systemPrompt}\n\n${userSpeakerLabel}: ${userMessage}`;
 
   for (let i = 0; i < modelsToTry.length; i++) {
     const modelName = modelsToTry[i];
@@ -668,14 +889,31 @@ export async function handleAdvisorChat(req: Request, res: Response) {
         .join('\n');
     }
 
+    // Giriş yapan kullanıcının rolünü ve canlı operasyonel bağlamını al (ADMIN / CONSULTANT / CUSTOMER)
+    const rawRole = String((req as any).user?.role || 'CUSTOMER').toUpperCase();
+    const userRole: 'ADMIN' | 'CONSULTANT' | 'CUSTOMER' =
+      rawRole === 'ADMIN' ? 'ADMIN' : rawRole === 'CONSULTANT' ? 'CONSULTANT' : 'CUSTOMER';
+    const userId = (req as any).user?.id ? String((req as any).user.id) : null;
+    const userName = (req as any).user?.full_name ? String((req as any).user.full_name) : null;
+
+    const roleCtx = await buildRoleOperationalContext(userRole, userId, userName);
+
     // Katı veritabanı ön-filtresi (SUV/Sedan/Hatchback, bütçe, marka, yakıt, vites, yıl, km, hatasız)
     const strictFilter = computeStrictDbFilter(fmsg, activeVehicles);
     if (strictFilter.hasHardFilter) {
       state.lastMatchedPool = strictFilter.matches;
     }
 
-    // 1. Önce gerçek Gemini API ile doğal sohbet yanıtı üret
-    const llmResult = await tryGeminiLlm(rawMsg, state, activeVehicles, consultants, availableSlotsText, strictFilter);
+    // 1. Önce gerçek Gemini API ile rol-duyarlı doğal sohbet yanıtı üret
+    const llmResult = await tryGeminiLlm(
+      rawMsg,
+      state,
+      activeVehicles,
+      consultants,
+      availableSlotsText,
+      strictFilter,
+      roleCtx
+    );
     if (llmResult) {
       state.history.push({ role: 'user', text: rawMsg });
       state.history.push({ role: 'assistant', text: llmResult.reply });
@@ -717,11 +955,25 @@ export async function handleAdvisorChat(req: Request, res: Response) {
     const isIdentity =
       fmsg.includes('kimsin') || fmsg.includes('adin ne') || fmsg.includes('ne yapabilir') || fmsg.includes('nasil yardim');
 
-    // A) SELAMLAŞMA
+    // A) SELAMLAŞMA (Rol Duyarlı: ADMIN / CONSULTANT / CUSTOMER)
     if (isGreeting) {
-      reply = `Merhaba! Ben Carvo e-danışmanıyım. Şu an showroomumuzda ${activeVehicles.length} aktif aracımız bulunuyor. Nasıl bir araç arıyorsunuz, birlikte sohbet ederek bulalım mı?`;
+      if (userRole === 'ADMIN') {
+        reply = `Merhaba${userName ? ` ${userName}` : ''}! Carvo Yönetim Asistanı hazırım. Güncel özet: ${roleCtx.quickMetrics.activeCount} satışta araç, ${roleCtx.quickMetrics.pendingApprovalCount} onay bekleyen ilan, ${roleCtx.quickMetrics.soldCount} kapanan satış (${fmtTl(roleCtx.quickMetrics.totalRevenue)} ciro) ve ${roleCtx.quickMetrics.upcomingAppointmentsCount} yaklaşan randevu bulunuyor. Hangi konuda rapor veya analiz istersiniz?`;
+      } else if (userRole === 'CONSULTANT') {
+        reply = `Merhaba${userName ? ` ${userName}` : ''}! Carvo Danışman Asistanı hazırım. Portföyünüzde ${roleCtx.quickMetrics.activeCount} aktif araç, ${roleCtx.quickMetrics.pendingApprovalCount} onay bekleyen ilan, ${roleCtx.quickMetrics.customerCount} müşteri ve ${roleCtx.quickMetrics.upcomingAppointmentsCount} yaklaşan randevunuz görünüyor. Nasıl yardımcı olayım?`;
+      } else {
+        reply = `Merhaba! Ben Carvo e-danışmanıyım. Şu an showroomumuzda ${activeVehicles.length} aktif aracımız bulunuyor. Nasıl bir araç arıyorsunuz, birlikte sohbet ederek bulalım mı?`;
+      }
     } else if (isThanks) {
-      reply = 'Rica ederim! Başka araçlara bakmak, karşılaştırma yapmak, randevu oluşturmak veya canlı danışmanımıza bağlanmak isterseniz buradayım.';
+      reply =
+        userRole === 'CUSTOMER'
+          ? 'Rica ederim! Başka araçlara bakmak, karşılaştırma yapmak, randevu oluşturmak veya canlı danışmanımıza bağlanmak isterseniz buradayım.'
+          : 'Rica ederim! Başka bir rapor, portföy analizi veya müşteri/randevu özeti isterseniz hemen hazırlayabilirim.';
+    } else if (
+      userRole !== 'CUSTOMER' &&
+      /(onay bekleyen|ciro|net kar|ekip performans|rapor|ozet|satis durumu|musterilerim|portfoyum|randevularim)/.test(fmsg)
+    ) {
+      reply = roleCtx.operationalSummary;
     } else if (isIdentity) {
       reply = `Ben Carvo e-Danışman asistanıyım. ${activeVehicles.length} aktif aracımız arasından bütçenize ve kullanım amacınıza uygun öneriler sunabilir, seçtiğiniz aracın ilanına doğrudan yönlendirebilir, karşılaştırma yapabilir, boş test sürüşü saatlerini ve danışmanlarımızı gösterebilirim.`;
     }
@@ -730,8 +982,8 @@ export async function handleAdvisorChat(req: Request, res: Response) {
       reply =
         'Kusura bakmayın, tam aradığınızı yakalayamadım! Nasıl bir araç tarzı size daha çok hitap eder? (Örneğin: daha sportif, daha yeni model, SUV/Sedan, belirli bir marka veya fiyat aralığı söylerseniz ona göre bambaşka seçenekler çıkarayım.)';
     }
-    // B) RANDEVU FORMUNU DOĞRUDAN AÇMA ("randevu formu ac")
-    else if (asksOpenAppointmentForm && !fmsg.includes('bos') && !fmsg.includes('listele')) {
+    // B) RANDEVU FORMUNU DOĞRUDAN AÇMA (Yalnızca CUSTOMER rolü için)
+    else if (userRole === 'CUSTOMER' && asksOpenAppointmentForm && !fmsg.includes('bos') && !fmsg.includes('listele')) {
       intent = 'OPEN_APPOINTMENT';
       if (activeVehicle) {
         recommended = [activeVehicle];
@@ -740,28 +992,38 @@ export async function handleAdvisorChat(req: Request, res: Response) {
         ? `${activeVehicle.year} ${activeVehicle.brand} ${activeVehicle.series_model} (${activeVehicle.plate}) için test sürüşü randevu formunu hemen açıyorum. Tarih, saat ve danışman seçip onaylayabilirsiniz.`
         : 'Test sürüşü randevu formunu hemen açıyorum. Dilediğiniz aracı, tarih ve danışmanı seçip randevunuzu oluşturabilirsiniz.';
     }
-    // C) BOŞ RANDEVULAR VE/VEYA DANIŞMANLAR
+    // C) RANDEVULAR (CUSTOMER -> boş test sürüşü saatleri, ADMIN/CONSULTANT -> gerçek gelen/yaklaşan randevular)
     else if (asksAppointments) {
-      intent = 'APPOINTMENT';
-      const slotsDisplay = availableSlotsText || '• Yarın: 10:00, 11:30, 13:30, 15:00, 16:30';
-      const consultantBlock = asksConsultants && consultants.length > 0
-        ? `\n\nShowroom Satış Danışmanlarımız:\n${consultants.slice(0, 6).map((c) => `• ${c.full_name} (${c.branch_id || 'Merkez'}) — ${c.phone || c.email}`).join('\n')}`
-        : '';
-      reply = `${activeVehicle ? `${activeVehicle.year} ${activeVehicle.brand} ${activeVehicle.series_model} (${activeVehicle.plate}) için ` : ''}Carvo showroom takvimindeki güncel boş test sürüşü tarih ve saatleri:\n\n${slotsDisplay}${consultantBlock}\n\nRandevu oluşturmak için aşağıdaki "Test Sürüşü Randevusu" butonuna dokunabilir veya "randevu formu aç" yazabilirsiniz.`;
-    }
-    // D) CANLI SATIŞ DANIŞMANINA YÖNLENDİRME ("danismana yonlendir")
-    else if (asksConsultants) {
-      intent = 'HANDOFF';
-      const consultant = activeVehicle?.consultant || consultants[0] || null;
-      if (consultant) {
-        const others = consultants
-          .filter((c) => c.id !== consultant.id)
-          .slice(0, 3)
-          .map((c) => `• ${c.full_name} (${c.branch_id || 'Merkez'}) — ${c.phone || '-'}`)
-          .join('\n');
-        reply = `Sizi ${activeVehicle ? `${activeVehicle.year} ${activeVehicle.brand} ${activeVehicle.series_model} (${activeVehicle.plate}) aracımızdan sorumlu` : 'Carvo showroom'} canlı satış danışmanımıza yönlendiriyorum:\n• Danışman: ${consultant.full_name}\n• Şube: ${consultant.branch_id || 'Carvo Merkez Showroom'}\n• Telefon: ${consultant.phone || '0532 111 22 33'}\n• E-posta: ${consultant.email}${others ? `\n\nDiğer aktif danışmanlarımız:\n${others}` : ''}`;
+      if (userRole !== 'CUSTOMER') {
+        intent = 'CHAT';
+        reply = roleCtx.operationalSummary;
       } else {
-        reply = 'Carvo Merkez Showroom canlı satış ekibimize 0532 111 22 33 numarasından doğrudan ulaşabilirsiniz.';
+        intent = 'APPOINTMENT';
+        const slotsDisplay = availableSlotsText || '• Yarın: 10:00, 11:30, 13:30, 15:00, 16:30';
+        const consultantBlock = asksConsultants && consultants.length > 0
+          ? `\n\nShowroom Satış Danışmanlarımız:\n${consultants.slice(0, 6).map((c) => `• ${c.full_name} (${c.branch_id || 'Merkez'}) — ${c.phone || c.email}`).join('\n')}`
+          : '';
+        reply = `${activeVehicle ? `${activeVehicle.year} ${activeVehicle.brand} ${activeVehicle.series_model} (${activeVehicle.plate}) için ` : ''}Carvo showroom takvimindeki güncel boş test sürüşü tarih ve saatleri:\n\n${slotsDisplay}${consultantBlock}\n\nRandevu oluşturmak için aşağıdaki "Test Sürüşü Randevusu" butonuna dokunabilir veya "randevu formu aç" yazabilirsiniz.`;
+      }
+    }
+    // D) CANLI SATIŞ DANIŞMANINA YÖNLENDİRME (CUSTOMER -> danışmana bağla, ADMIN/CONSULTANT -> ekip özeti)
+    else if (asksConsultants) {
+      if (userRole !== 'CUSTOMER') {
+        intent = 'CHAT';
+        reply = roleCtx.operationalSummary;
+      } else {
+        intent = 'HANDOFF';
+        const consultant = activeVehicle?.consultant || consultants[0] || null;
+        if (consultant) {
+          const others = consultants
+            .filter((c) => c.id !== consultant.id)
+            .slice(0, 3)
+            .map((c) => `• ${c.full_name} (${c.branch_id || 'Merkez'}) — ${c.phone || '-'}`)
+            .join('\n');
+          reply = `Sizi ${activeVehicle ? `${activeVehicle.year} ${activeVehicle.brand} ${activeVehicle.series_model} (${activeVehicle.plate}) aracımızdan sorumlu` : 'Carvo showroom'} canlı satış danışmanımıza yönlendiriyorum:\n• Danışman: ${consultant.full_name}\n• Şube: ${consultant.branch_id || 'Carvo Merkez Showroom'}\n• Telefon: ${consultant.phone || '0532 111 22 33'}\n• E-posta: ${consultant.email}${others ? `\n\nDiğer aktif danışmanlarımız:\n${others}` : ''}`;
+        } else {
+          reply = 'Carvo Merkez Showroom canlı satış ekibimize 0532 111 22 33 numarasından doğrudan ulaşabilirsiniz.';
+        }
       }
     }
     // E) KARŞILAŞTIRMA ("3. araba ile 4. arabayı karşılaştır")
@@ -1101,4 +1363,79 @@ export async function handleAdvisorChat(req: Request, res: Response) {
       'e-Danışman yanıtı üretildi'
     );
   }
+}
+
+export interface ListingDescriptionInput {
+  brand: string;
+  series_model: string;
+  year: number;
+  km: number;
+  fuel_type: string;
+  transmission: string;
+  body_type?: string | null;
+  color?: string | null;
+  engine_power_hp?: number | null;
+  price: number;
+  damage_status?: string | null;
+  tramer_amount?: number;
+  location_city?: string | null;
+  location_district?: string | null;
+}
+
+/**
+ * İlan girerken açıklama (mechanic_notes) boş bırakıldıysa Gemini AI ile araca özel
+ * doğal, güven veren Türkçe ilan açıklaması üretir; API erişilemezse araca özel yerel özet döner.
+ */
+export async function generateAiListingDescription(input: ListingDescriptionInput): Promise<string> {
+  const tramerText =
+    input.tramer_amount && input.tramer_amount > 0
+      ? `${fmtTl(input.tramer_amount)} tramer kaydı`
+      : 'sıfır tramer kaydı';
+  const locText = [input.location_district, input.location_city].filter(Boolean).join(', ') || 'Carvo Showroom';
+  const hpText = input.engine_power_hp ? `${input.engine_power_hp} HP ` : '';
+
+  const fallbackText =
+    `${input.year} model ${input.brand} ${input.series_model} (${hpText}${input.fuel_type} / ${input.transmission}), ` +
+    `${input.km.toLocaleString('tr-TR')} km'de olup ${input.damage_status || 'Hatasız / Boyasız'} kaporta durumu ve ${tramerText} ile ` +
+    `${locText} noktasında Carvo ekspertiz güvencesiyle yeni sahibini beklemektedir.`;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey.trim().length < 10) {
+    return fallbackText;
+  }
+
+  const prompt = `Sen Carvo Otomotiv'in profesyonel ilan editörüsün. Aşağıdaki araç için gerçekçi, güven veren, akıcı ve araca özel 2-3 cümlelik Türkçe ilan açıklaması yaz (sadece düz metin dön, başlık/markdown/madde işareti kullanma):
+Araç: ${input.year} ${input.brand} ${input.series_model}
+Kasa/Renk: ${input.body_type || '-'} / ${input.color || '-'}
+Motor/Vites: ${hpText}${input.fuel_type} / ${input.transmission}
+Kilometre: ${input.km.toLocaleString('tr-TR')} km
+Fiyat: ${fmtTl(input.price)}
+Ekspertiz & Tramer: ${input.damage_status || 'Hatasız / Boyasız'} (${tramerText})
+Konum: ${locText}`;
+
+  const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+  for (const modelName of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(5500),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.55, maxOutputTokens: 220 },
+        }),
+      });
+      if (!resp.ok) continue;
+      const data: any = await resp.json();
+      const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      if (text.length >= 25) {
+        return text.replace(/^["']|["']$/g, '').trim();
+      }
+    } catch {
+      // Sonraki modele veya fallback'e geç
+    }
+  }
+
+  return fallbackText;
 }

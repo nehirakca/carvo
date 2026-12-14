@@ -59,6 +59,11 @@ interface ConsultantApi {
         @Path("id") id: String
     ): ApiResponse<Map<String, Any>>
 
+    @POST("consultant/vehicles/{id}/restore")
+    suspend fun restoreVehicle(
+        @Path("id") id: String
+    ): ApiResponse<ConsultantVehicle>
+
     @GET("consultant/customers")
     suspend fun getCustomers(
         @Query("search") search: String? = null,

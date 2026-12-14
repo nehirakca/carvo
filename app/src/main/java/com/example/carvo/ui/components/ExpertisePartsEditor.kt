@@ -135,23 +135,35 @@ fun ExpertisePartsEditor(
 
             if (expanded) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = "Değiştirmek için parça durumuna dokunun",
                         color = CarvoTextSecondary,
-                        fontSize = 10.5.sp
+                        fontSize = 11.sp
                     )
-                    Text(
-                        text = "Tümünü Orijinal Yap",
-                        color = CarvoGoldAccent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { onResetAllOriginal() }
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFE8F5E9),
+                        border = BorderStroke(1.dp, Color(0xFF2E7D32).copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onResetAllOriginal() }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Tümünü Orijinal Parça Yap",
+                                color = Color(0xFF1B5E20),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 HorizontalDivider(color = CarvoDivider)

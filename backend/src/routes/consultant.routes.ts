@@ -20,6 +20,7 @@ import {
 } from '../utils/liveAnalytics';
 import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
 import { saveUniversalVideoFile } from '../utils/videoTranscoder';
+import { generateAiListingDescription } from '../utils/aiAdvisorEngine';
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Modülü Rotaları — /api/consultant/*
@@ -235,7 +236,43 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       return sendError(res, `${vin} şasi numaralı araç Carvo sisteminde zaten kayıtlı.`, 409);
     }
 
+    // En az 2 görsel zorunluluğu kontrolü
+    let parsedImages: string[] = [];
+    if (body.images_json) {
+      try {
+        const arr = JSON.parse(String(body.images_json));
+        if (Array.isArray(arr)) {
+          parsedImages = arr.map((u) => String(u).trim()).filter((u) => u.length > 0);
+        }
+      } catch {
+        // geçersiz JSON ise boş kabul edilir
+      }
+    }
+    if (parsedImages.length < 2) {
+      return sendError(res, 'İlan yayınlamak için en az 2 araç fotoğrafı eklemelisiniz.', 400);
+    }
+
     const isAdmin = req.user?.role === 'ADMIN';
+    const rawMechanicNotes = body.mechanic_notes ? String(body.mechanic_notes).trim() : '';
+    const finalMechanicNotes =
+      rawMechanicNotes.length > 0
+        ? rawMechanicNotes
+        : await generateAiListingDescription({
+            brand,
+            series_model: seriesModel,
+            year,
+            km: Number.isNaN(km) ? 0 : km,
+            fuel_type: body.fuel_type ? String(body.fuel_type).trim() : 'Benzin',
+            transmission: body.transmission ? String(body.transmission).trim() : 'Otomatik',
+            body_type: body.body_type ? String(body.body_type).trim() : null,
+            color: body.color ? String(body.color).trim() : null,
+            engine_power_hp: body.engine_power_hp ? parseInt(String(body.engine_power_hp), 10) || null : null,
+            price,
+            damage_status: body.damage_status ? String(body.damage_status).trim() : 'Hatasız / Boyasız',
+            tramer_amount: body.tramer_amount ? parseFloat(String(body.tramer_amount)) || 0 : 0,
+            location_city: resolvedCity,
+            location_district: resolvedDistrict,
+          });
 
     const created = await prisma.vehicle.create({
       data: {
@@ -262,7 +299,7 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
         engine_mechanic_status: body.engine_mechanic_status
           ? String(body.engine_mechanic_status).trim()
           : 'Kusursuz (%95+)',
-        mechanic_notes: body.mechanic_notes ? String(body.mechanic_notes).trim() : null,
+        mechanic_notes: finalMechanicNotes,
         tramer_amount: body.tramer_amount ? parseFloat(String(body.tramer_amount)) || 0 : 0,
         tramer_kayit_sayisi: body.tramer_amount && parseFloat(String(body.tramer_amount)) > 0 ? 1 : 0,
         inspection_valid_until: body.inspection_valid_until
@@ -549,13 +586,20 @@ router.delete('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) 
       return sendError(res, 'Yalnızca kendi sorumlu olduğunuz araç ilanlarını silebilirsiniz.', 403);
     }
 
-    // İlişkili 360° video turu kaydı varsa temizle
+    // İlişkili alt kayıtları güvenli şekilde temizle / bağlantısını kaldır (FK hatasını önle)
     try {
       await ensureTours360Table();
       await prisma.$executeRawUnsafe(`DELETE FROM vehicle_tours_360 WHERE vehicle_id = ?`, id);
     } catch {
       // Tablo henüz yoksa görmezden gel
     }
+
+    await prisma.customer.updateMany({ where: { interested_vehicle_id: id }, data: { interested_vehicle_id: null } }).catch(() => {});
+    await prisma.appointment.updateMany({ where: { vehicle_id: id }, data: { vehicle_id: null } }).catch(() => {});
+    await prisma.favorite.deleteMany({ where: { vehicle_id: id } }).catch(() => {});
+    await prisma.vehicleExpense.deleteMany({ where: { vehicle_id: id } }).catch(() => {});
+    await prisma.vehicleSale.deleteMany({ where: { vehicle_id: id } }).catch(() => {});
+    await prisma.contract.deleteMany({ where: { vehicle_id: id } }).catch(() => {});
 
     await prisma.vehicle.delete({ where: { id } });
 
@@ -567,6 +611,43 @@ router.delete('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) 
   } catch (error: any) {
     console.error('Consultant delete vehicle error:', error);
     return sendError(res, 'İlan silinemedi: ' + error.message, 500);
+  }
+});
+
+// 2.6 POST /api/consultant/vehicles/:id/restore
+// Danışman arşivindeki aracı tekrar Aktif (Satışta) portföye geri yükler
+router.post('/vehicles/:id/restore', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.role;
+    const { id } = req.params;
+
+    const existing = await prisma.vehicle.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, 'Geri yüklenecek araç bulunamadı.', 404);
+    }
+    if (role === 'CONSULTANT' && existing.consultant_id && existing.consultant_id !== userId) {
+      return sendError(res, 'Yalnızca kendi sorumlu olduğunuz araçları geri yükleyebilirsiniz.', 403);
+    }
+
+    await prisma.vehicleSale.deleteMany({ where: { vehicle_id: id } }).catch(() => {});
+    const restored = await prisma.vehicle.update({
+      where: { id },
+      data: {
+        status: 'ACTIVE',
+        sold_at: null,
+        sold_price: null,
+      },
+    });
+
+    return sendSuccess(
+      res,
+      restored,
+      `${existing.brand} ${existing.series_model} (${existing.plate}) tekrar Satışta (Aktif) portföye geri yüklendi.`
+    );
+  } catch (error: any) {
+    console.error('Consultant restore vehicle error:', error);
+    return sendError(res, 'Araç geri yüklenemedi: ' + error.message, 500);
   }
 });
 
@@ -654,6 +735,24 @@ router.post('/customers', async (req: AuthenticatedRequest, res: Response) => {
 
     if (!full_name || !String(full_name).trim() || !phone || !String(phone).trim()) {
       return sendError(res, 'Müşteri adı soyadı ve telefon numarası zorunludur.', 400);
+    }
+
+    // Mükerrer müşteri kontrolü (aynı telefon numarasıyla ikinci kayıt engeli)
+    const normPhone = String(phone).replace(/\D/g, '').slice(-10);
+    if (normPhone.length >= 7) {
+      const existingCustomers = await prisma.customer.findMany({
+        select: { id: true, full_name: true, phone: true },
+      });
+      const dup = existingCustomers.find(
+        (c) => String(c.phone || '').replace(/\D/g, '').slice(-10) === normPhone
+      );
+      if (dup) {
+        return sendError(
+          res,
+          `Bu telefon numarasıyla kayıtlı bir müşteri zaten mevcut (${dup.full_name}). Mükerrer kayıt engellendi.`,
+          409
+        );
+      }
     }
 
     const created = await prisma.customer.create({

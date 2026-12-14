@@ -136,13 +136,13 @@ fun ConsultantSalesAnalysisScreen(
         bottomBar = {
             if (isAdmin) {
                 CarvoBottomBar(
-                    currentRoute = Screen.Home.route,
+                    currentRoute = Screen.SalesAnalysis.route,
                     unreadNotificationCount = unreadCount,
                     onNavigateTab = onNavigateTab
                 )
             } else {
                 ConsultantBottomBar(
-                    currentRoute = Screen.Home.route,
+                    currentRoute = Screen.SalesAnalysis.route,
                     unreadNotificationCount = unreadCount,
                     onNavigateTab = onNavigateTab
                 )

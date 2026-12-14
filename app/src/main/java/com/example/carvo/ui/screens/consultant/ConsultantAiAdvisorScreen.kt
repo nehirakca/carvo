@@ -57,13 +57,23 @@ fun ConsultantAiAdvisorScreen(
 ) {
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("tr-TR")) }
     val nowTime = remember { timeFmt.format(Date()) }
+    val currentUser by viewModel.currentUser.collectAsState()
+    val isAdmin = currentUser?.role.equals("ADMIN", ignoreCase = true)
+
+    val welcomeText = remember(isAdmin) {
+        if (isAdmin) {
+            "Merhaba! Carvo İşletme Yönetimi Asistanı hazırım. 📊 Stok durumu, onay bekleyen ilanlar, ciro/kâr özeti, danışman performansı veya randevular hakkında sorabilirsiniz."
+        } else {
+            "Merhaba! Carvo Satış Danışmanı Asistanı hazırım. 💼 Kendi portföyünüz, müşterileriniz, yaklaşan randevularınız veya müşterinize önerebileceğiniz araçlar hakkında sorabilirsiniz."
+        }
+    }
 
     val messages = remember {
         mutableStateListOf(
             ConsultantChatMessage(
                 id = "welcome",
                 isBot = true,
-                text = "Merhaba! Ben Carvo e-danışmanıyım. 🚗🤖 Size nasıl yardımcı olabilirim? Araç değerleme, taşıt kredisi, ekspertiz randevusu veya portföyümüzdeki araçlar hakkında bilgi alabilirsiniz.",
+                text = welcomeText,
                 time = nowTime,
                 showQuickActionChips = true
             )
@@ -207,6 +217,21 @@ fun ConsultantAiAdvisorScreen(
             ) {
                 Column(modifier = Modifier.navigationBarsPadding()) {
                     if (showQuickPrompts) {
+                        val rolePrompts = if (isAdmin) {
+                            listOf(
+                                "Güncel stok ve ciro özetini ver",
+                                "Onay bekleyen ilanlar neler?",
+                                "Danışman ekip performansını özetle",
+                                "Yaklaşan randevuları listele"
+                            )
+                        } else {
+                            listOf(
+                                "Kendi portföyümdeki araçları özetle",
+                                "Yaklaşan randevularım neler?",
+                                "Müşterilerimin güncel durumu nedir?",
+                                "Müşterim için 2 milyon altı araç öner"
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -214,11 +239,7 @@ fun ConsultantAiAdvisorScreen(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(
-                                "1.5 - 2 milyon TL arası SUV araçlar hangileri?",
-                                "Taşıt kredisi hesaplama hakkında bilgi",
-                                "Portföydeki en hızlı satılan araçlar"
-                            ).forEach { prompt ->
+                            rolePrompts.forEach { prompt ->
                                 SuggestionChip(
                                     onClick = {
                                         showQuickPrompts = false
@@ -423,7 +444,7 @@ fun ConsultantAiAdvisorScreen(
                             }
                         }
 
-                        // Hızlı Aksiyon Pill Butonları (Mockup Image 5: Detayları Göster • Test Sürüşü Randevusu • Kredi Hesapla)
+                        // Rol Bazlı Hızlı Aksiyon Butonları (Yönetici / Danışman — Müşteriye özel "Test Sürüşü" yok)
                         if (msg.showQuickActionChips) {
                             Row(
                                 modifier = Modifier
@@ -444,7 +465,7 @@ fun ConsultantAiAdvisorScreen(
                                     }
                                 ) {
                                     Text(
-                                        text = "Detayları Göster",
+                                        text = if (firstVehicleId != null) "İlana Git" else "Araç Portföyü",
                                         color = Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -456,11 +477,11 @@ fun ConsultantAiAdvisorScreen(
                                     shape = RoundedCornerShape(18.dp),
                                     color = Color(0xFF285580),
                                     modifier = Modifier.clickable {
-                                        onNavigate(Screen.CreateAppointment.createRoute(firstVehicleId))
+                                        onNavigate(Screen.ManageAppointments.route)
                                     }
                                 ) {
                                     Text(
-                                        text = "Test Sürüşü Randevusu",
+                                        text = if (isAdmin) "Gelen Randevular" else "Randevularım",
                                         color = Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -472,16 +493,34 @@ fun ConsultantAiAdvisorScreen(
                                     shape = RoundedCornerShape(18.dp),
                                     color = Color(0xFF1E4C7A),
                                     modifier = Modifier.clickable {
-                                        onNavigate(Screen.LoanCalculator.route)
+                                        onNavigate(if (isAdmin) Screen.SalesAnalysis.route else Screen.Customers.route)
                                     }
                                 ) {
                                     Text(
-                                        text = "Kredi Hesapla",
+                                        text = if (isAdmin) "Satış Analizi" else "Müşterilerim",
                                         color = Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
+                                }
+
+                                if (isAdmin) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = CarvoNavyPrimary,
+                                        modifier = Modifier.clickable {
+                                            onNavigate(Screen.TeamPerformance.route)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "Ekip Performansı",
+                                            color = CarvoGoldLight,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

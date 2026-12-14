@@ -153,17 +153,58 @@ router.post('/', async (req, res: Response) => {
       },
     });
 
-    // Araç statüsünü güncelle (Kaporalı veya Satıldı)
-    const newStatus = depositNum > 0 && depositNum < priceNum ? 'RESERVED' : 'SOLD';
+    // Araç statüsünü güncelle: Satış sözleşmesi (SALE) ise araç otomatik satışa kapanır (SOLD),
+    // Kapora sözleşmesi (DEPOSIT) ise Kaporalı (RESERVED) olur.
+    const isDepositOnly = String(contract_type || 'SALE').toUpperCase() === 'DEPOSIT';
+    const newStatus = isDepositOnly ? 'RESERVED' : 'SOLD';
+    const now = new Date();
+    const saleUpdateData: any = {
+      status: newStatus,
+      buyer_name: buyer_name.trim(),
+    };
+    if (newStatus === 'SOLD') {
+      saleUpdateData.sold_price = priceNum;
+      saleUpdateData.sold_at = now;
+    } else if (depositNum > 0) {
+      saleUpdateData.deposit_amount = depositNum;
+    }
+
     await prisma.vehicle.update({
       where: { id: vehicle_id },
-      data: { status: newStatus },
+      data: saleUpdateData,
     });
+
+    // Satış kapandıysa VehicleSale kaydını da oluştur (Satış Analizi & Ekip Performansı için)
+    if (newStatus === 'SOLD') {
+      const existingSale = await prisma.vehicleSale.findUnique({ where: { vehicle_id } });
+      const expenses = await prisma.vehicleExpense.findMany({ where: { vehicle_id } });
+      const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const costPrice = Number(vehicle.cost_price || Math.round(priceNum * 0.88));
+      const netProfit = priceNum - costPrice - totalExpenses;
+
+      if (!existingSale) {
+        await prisma.vehicleSale.create({
+          data: {
+            vehicle_id,
+            buyer_name: buyer_name.trim(),
+            buyer_phone: req.body.buyer_phone ? String(req.body.buyer_phone).trim() : null,
+            final_sale_price: priceNum,
+            payment_method: payment_method || 'EFT',
+            remaining_balance: 0,
+            notary_note: `Sözleşme No: ${contractNo}`,
+            total_cost_snapshot: costPrice + totalExpenses,
+            net_profit: netProfit,
+          },
+        }).catch(() => {});
+      }
+    }
 
     return sendSuccess(
       res,
       newContract,
-      `Sözleşme '${contractNo}' numarasıyla başarıyla oluşturuldu ve imzalandı. Araç statüsü '${newStatus}' olarak güncellendi.`,
+      newStatus === 'SOLD'
+        ? `Sözleşme '${contractNo}' oluşturuldu ve araç otomatik olarak satışa kapatıldı (SOLD).`
+        : `Kapora sözleşmesi '${contractNo}' oluşturuldu. Araç statüsü 'Kaporalı' olarak güncellendi.`,
       201
     );
   } catch (error: any) {

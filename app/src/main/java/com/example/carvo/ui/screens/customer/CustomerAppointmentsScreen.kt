@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.Appointment
+import com.example.carvo.ui.components.AppointmentCalendarCard
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CustomerViewModel
@@ -44,7 +45,12 @@ fun CustomerAppointmentsScreen(
     val unreadMessages by customerViewModel.totalUnreadMessages.collectAsState()
 
     var selectedStatus by remember { mutableStateOf("ALL") }
+    var selectedDate by remember { mutableStateOf<String?>(null) }
     var cancelTargetId by remember { mutableStateOf<String?>(null) }
+
+    val appointmentDates = remember(appointments) {
+        appointments.mapNotNull { it.appointmentDate.takeIf { d -> d.length >= 10 }?.take(10) }.toSet()
+    }
 
     val unreadCount = notifications.count { !it.isRead }
 
@@ -62,9 +68,11 @@ fun CustomerAppointmentsScreen(
         "CANCELLED" to "İptal"
     )
 
-    val filtered = remember(appointments, selectedStatus) {
+    val filtered = remember(appointments, selectedStatus, selectedDate) {
         appointments.filter { a ->
-            selectedStatus == "ALL" || a.status.equals(selectedStatus, ignoreCase = true)
+            val matchStatus = selectedStatus == "ALL" || a.status.equals(selectedStatus, ignoreCase = true)
+            val matchDate = selectedDate == null || a.appointmentDate.startsWith(selectedDate!!)
+            matchStatus && matchDate
         }
     }
 
@@ -161,6 +169,13 @@ fun CustomerAppointmentsScreen(
                     )
                 }
             }
+
+            AppointmentCalendarCard(
+                appointmentDates = appointmentDates,
+                selectedDate = selectedDate,
+                onSelectDate = { selectedDate = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
 
             when {
                 isLoading && appointments.isEmpty() -> {

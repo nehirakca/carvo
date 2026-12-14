@@ -65,7 +65,7 @@ fun CarvoBottomBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { if (!selected) onNavigateTab(tab.route) }
+                        .clickable { if (!selected || tab.route == "home") onNavigateTab(tab.route) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center

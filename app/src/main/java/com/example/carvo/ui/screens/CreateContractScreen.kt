@@ -42,17 +42,31 @@ fun CreateContractScreen(
     // Adım 1: Taraf Bilgileri
     val sellerName = "Carvo Otomotiv A.Ş."
     val sellerTaxNo = "9870123456"
-    var buyerName by remember { mutableStateOf("Mehmet Demir") }
-    var buyerTc by remember { mutableStateOf("28471928374") }
-    var buyerPhone by remember { mutableStateOf("05554443322") }
-    var buyerAddress by remember { mutableStateOf("Kadıköy / İstanbul") }
+    val pendingDraft by viewModel.pendingContractDraft.collectAsState()
+
+    var buyerName by remember { mutableStateOf(pendingDraft?.buyerName ?: "") }
+    var buyerTc by remember { mutableStateOf("") }
+    var buyerPhone by remember { mutableStateOf(pendingDraft?.buyerPhone ?: "") }
+    var buyerAddress by remember { mutableStateOf("") }
 
     // Adım 2: Araç & Bedel
-    var selectedVehicleId by remember { mutableStateOf("") }
-    var contractPrice by remember { mutableStateOf("1780000") }
+    var selectedVehicleId by remember { mutableStateOf(pendingDraft?.vehicleId ?: "") }
+    var contractPrice by remember { mutableStateOf(pendingDraft?.contractPrice?.toLong()?.toString() ?: "") }
     var selectedPaymentMethod by remember { mutableStateOf("EFT") } // CASH, EFT, CREDIT, OTHER
-    var depositAmount by remember { mutableStateOf("50000") }
-    var deliveryDate by remember { mutableStateOf("2026-11-28") }
+    var depositAmount by remember { mutableStateOf(if (pendingDraft != null) "0" else "50000") }
+    var deliveryDate by remember { mutableStateOf("2026-12-20") }
+
+    LaunchedEffect(pendingDraft) {
+        pendingDraft?.let { draft ->
+            buyerName = draft.buyerName
+            buyerPhone = draft.buyerPhone ?: ""
+            buyerTc = ""
+            buyerAddress = ""
+            selectedVehicleId = draft.vehicleId
+            contractPrice = draft.contractPrice.toLong().toString()
+            depositAmount = "0"
+        }
+    }
 
     LaunchedEffect(vehicles) {
         if (vehicles.isNotEmpty() && selectedVehicleId.isBlank()) {

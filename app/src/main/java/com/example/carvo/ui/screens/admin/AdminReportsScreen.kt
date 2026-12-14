@@ -260,18 +260,6 @@ private fun ConsultantDetailedReportCard(perf: AdminConsultantPerf) {
                     Text(perf.fullName, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = Color(0xFF1B263B))
                     Text("${perf.branchId ?: "CRV-MERKEZ-01"} • ${perf.phone ?: perf.email ?: ""}", fontSize = 11.5.sp, color = Color(0xFF64748B))
                 }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (perf.soldCount > 0) Color(0xFFDCFCE7) else Color(0xFFF1F5F9)
-                ) {
-                    Text(
-                        perf.commissionStatus,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (perf.soldCount > 0) Color(0xFF166534) else Color(0xFF475569),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
             }
 
             HorizontalDivider(color = Color(0xFFE2E8F0))

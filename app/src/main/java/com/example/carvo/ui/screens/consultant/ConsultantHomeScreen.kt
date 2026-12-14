@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.ui.navigation.Screen
+import com.example.carvo.ui.screens.NearbyListingsBannerCard
 import com.example.carvo.ui.screens.customer.CarvoNotificationBellButton
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -88,7 +89,7 @@ internal fun ConsultantBottomBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { if (!selected) onNavigateTab(tab.route) }
+                        .clickable { if (!selected || tab.route == Screen.Home.route) onNavigateTab(tab.route) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -392,6 +393,11 @@ fun ConsultantHomeScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Çevremdeki İlanları Gör (Harita)
+                NearbyListingsBannerCard(
+                    onClick = { onNavigate(Screen.NearbyListings.route) }
+                )
+
                 // SATIR 1: Araç Sorgulama (1 birim) + Platformlar (2 birim)
                 Row(
                     modifier = Modifier.fillMaxWidth(),

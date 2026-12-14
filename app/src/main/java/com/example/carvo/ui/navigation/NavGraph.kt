@@ -46,6 +46,8 @@ sealed class Screen(val route: String) {
     object StaffManagement : Screen("staff_management")
     object TeamPerformance : Screen("team_performance")
     object Showroom : Screen("showroom")
+    object NearbyListings : Screen("nearby_listings")
+    object SellTradeIn : Screen("sell_trade_in")
     object VehicleDetail : Screen("vehicle_detail/{vehicleId}") {
         fun createRoute(vehicleId: String) = "vehicle_detail/$vehicleId"
     }
@@ -320,6 +322,9 @@ fun CarvoNavGraph(
                     onNavigateToAddListing = { navController.navigate(Screen.AddListing.route) },
                     onNavigateToVehicleDetail = { vehicleId ->
                         navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))
+                    },
+                    onNavigateToContract = {
+                        navController.navigate(Screen.CreateContract.route)
                     }
                 )
                 "CONSULTANT" -> ConsultantPortfolioScreen(
@@ -363,7 +368,12 @@ fun CarvoNavGraph(
             VehicleDetailScreen(
                 vehicleId = vehicleId,
                 viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = {
+                    viewModel.fetchVehicles()
+                    adminViewModel.loadVehicles()
+                    consultantViewModel.fetchVehicles(status = "ALL")
+                    navController.popBackStack()
+                },
                 onNavigateToAppointment = { vId ->
                     navController.navigate(Screen.CreateAppointment.createRoute(vId))
                 },
@@ -393,12 +403,24 @@ fun CarvoNavGraph(
                     onNavigateBack = {
                         adminViewModel.loadVehicles()
                         navController.popBackStack()
+                    },
+                    onNavigateToVehicleDetail = { vehicleId ->
+                        adminViewModel.loadVehicles()
+                        navController.navigate(Screen.VehicleDetail.createRoute(vehicleId)) {
+                            popUpTo(Screen.AddListing.route) { inclusive = true }
+                        }
                     }
                 )
                 "CONSULTANT" -> ConsultantAddListingScreen(
                     viewModel = viewModel,
                     consultantViewModel = consultantViewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToVehicleDetail = { vehicleId ->
+                        consultantViewModel.fetchVehicles(status = "ALL")
+                        navController.navigate(Screen.VehicleDetail.createRoute(vehicleId)) {
+                            popUpTo(Screen.AddListing.route) { inclusive = true }
+                        }
+                    }
                 )
                 else -> AddListingScreen(
                     viewModel = viewModel,
@@ -495,7 +517,13 @@ fun CarvoNavGraph(
         composable(Screen.CreateContract.route) {
             CreateContractScreen(
                 viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = {
+                    viewModel.clearPendingContractDraft()
+                    viewModel.fetchVehicles()
+                    adminViewModel.loadVehicles()
+                    consultantViewModel.fetchVehicles(status = "ALL")
+                    navController.popBackStack()
+                }
             )
         }
 
@@ -672,6 +700,26 @@ fun CarvoNavGraph(
         composable(Screen.DocumentsCenter.route) {
             DocumentsCenterScreen(
                 operationsViewModel = operationsViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // 17. ÇEVREMDEKİ İLANLARI GÖR (HARİTA — TÜM ROLLER: ADMIN, CONSULTANT, CUSTOMER)
+        composable(Screen.NearbyListings.route) {
+            NearbyListingsMapScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToVehicleDetail = { vehicleId ->
+                    navController.navigate(Screen.VehicleDetail.createRoute(vehicleId))
+                }
+            )
+        }
+
+        // 18. ARACIMI SAT / TAKAS TEKLİFİ VER (MÜŞTERİ)
+        composable(Screen.SellTradeIn.route) {
+            SellTradeInScreen(
+                viewModel = viewModel,
+                customerViewModel = customerViewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
