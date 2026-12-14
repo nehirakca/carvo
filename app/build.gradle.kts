@@ -71,6 +71,14 @@ dependencies {
     // Image Loading: Coil
     implementation(libs.coil.compose)
 
+    // On-Device License Plate OCR: Google ML Kit Text Recognition + EXIF orientation
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.exifinterface)
+
+    // Video Playback: Jetpack Media3 ExoPlayer (TextureView support in Compose Dialogs)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

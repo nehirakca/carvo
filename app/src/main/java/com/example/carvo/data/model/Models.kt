@@ -168,6 +168,8 @@ data class Vehicle(
     @SerializedName("location_district") val locationDistrict: String? = null,
     @SerializedName("city_district") val cityDistrict: String? = null,
     @SerializedName("location_address") val locationAddress: String? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
     @SerializedName("location_lat") val locationLat: Double? = null,
     @SerializedName("location_lng") val locationLng: Double? = null,
     @SerializedName("stock_entry_date") val stockEntryDate: String? = null,
@@ -188,7 +190,13 @@ data class Vehicle(
     @SerializedName("sale") val sale: VehicleSale? = null,
     @SerializedName("consultant") val consultant: UserSummary? = null,
     @SerializedName("approver") val approver: UserSummary? = null
-)
+) {
+    val resolvedLatitude: Double?
+        get() = latitude?.takeIf { it != 0.0 } ?: locationLat?.takeIf { it != 0.0 }
+
+    val resolvedLongitude: Double?
+        get() = longitude?.takeIf { it != 0.0 } ?: locationLng?.takeIf { it != 0.0 }
+}
 
 data class VehicleSale(
     @SerializedName("id") val id: String = "",
@@ -272,6 +280,8 @@ data class CreateVehicleRequest(
     @SerializedName("location_address") val locationAddress: String? = null,
     @SerializedName("location_lat") val locationLat: Double? = null,
     @SerializedName("location_lng") val locationLng: Double? = null,
+    @SerializedName("latitude") val latitude: Double? = locationLat,
+    @SerializedName("longitude") val longitude: Double? = locationLng,
     @SerializedName("initial_expenses") val initialExpenses: List<CreateExpenseRequest>? = null
 )
 

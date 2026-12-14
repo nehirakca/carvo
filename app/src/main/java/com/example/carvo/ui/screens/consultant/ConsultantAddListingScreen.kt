@@ -42,6 +42,7 @@ import coil.compose.AsyncImage
 import com.example.carvo.data.model.ConsultantCreateVehicleRequest
 import com.example.carvo.data.util.LocationHelper
 import com.example.carvo.data.util.PhotoHelper
+import com.example.carvo.ui.components.CarvoExoVideoPlayer
 import com.example.carvo.ui.components.ExpertisePartsEditor
 import com.example.carvo.ui.components.buildDamageSummaryFromExpertise
 import com.example.carvo.ui.components.defaultExpertiseMap
@@ -217,17 +218,24 @@ fun ConsultantAddListingScreen(
         }
     }
 
-    // Galeri Seçici — GALLERY_PICKER + Araç Konumu (GPS) kartını aktif eder
+    // Galeri Seçici — Çoklu Fotoğraf Seçimi (15 adede kadar) + tekrar seçerek yeni fotoğraflar eklenebilir
     val galleryPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(15)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            uris.forEach { photos.add(it.toString()) }
-            if (photos.size == uris.size) selectedCoverIndex = 0
+            var addedCount = 0
+            uris.forEach { uri ->
+                val uriStr = uri.toString()
+                if (!photos.contains(uriStr)) {
+                    photos.add(uriStr)
+                    addedCount++
+                }
+            }
+            if (photos.size == addedCount) selectedCoverIndex = 0
             mediaSource = "GALLERY_PICKER"
             Toast.makeText(
                 context,
-                "${uris.size} fotoğraf galeriden eklendi. Araç Konumu (GPS) kartından konumu belirleyin.",
+                "$addedCount fotoğraf eklendi (Toplam: ${photos.size}).",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -315,30 +323,15 @@ fun ConsultantAddListingScreen(
                 )
             },
             text = {
-                Box(
+                CarvoExoVideoPlayer(
+                    videoUrl = uriStr,
+                    title = videoTitle,
+                    isActive = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(230.dp)
+                        .height(240.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(Uri.parse(uriStr))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = true
-                                    start()
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                )
             },
             confirmButton = {
                 Button(
@@ -767,7 +760,7 @@ fun ConsultantAddListingScreen(
                                     fontSize = 15.sp
                                 )
                                 Text(
-                                    text = "Kamera ile çekimde konum otomatik damgalanır. Galeriden seçimde aşağıdaki Araç Konumu (GPS) kartı aktif olur.",
+                                    text = "Birden fazla fotoğraf ekleyebilirsiniz. Kamera ile çekimde konum otomatik damgalanır; galeriden çoklu seçim yapabilir veya tekrar dokunarak yeni fotoğraf ekleyebilirsiniz.",
                                     color = CarvoTextSecondary,
                                     fontSize = 12.sp
                                 )
@@ -915,17 +908,55 @@ fun ConsultantAddListingScreen(
                                                         .size(22.dp)
                                                         .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Close,
-                                                        contentDescription = "Sil",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = "Sil",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            item {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(100.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .border(
+                                                            width = 1.5.dp,
+                                                            color = CarvoGoldAccent.copy(alpha = 0.7f),
+                                                            shape = RoundedCornerShape(12.dp)
+                                                        )
+                                                        .background(CarvoBackground)
+                                                        .clickable {
+                                                            mediaSource = "GALLERY_PICKER"
+                                                            galleryPickerLauncher.launch(
+                                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                            )
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.AddPhotoAlternate,
+                                                            contentDescription = "Fotoğraf Ekle",
+                                                            tint = CarvoNavyPrimary,
+                                                            modifier = Modifier.size(26.dp)
+                                                        )
+                                                        Text(
+                                                            text = "Fotoğraf Ekle",
+                                                            color = CarvoNavyPrimary,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
                             }
                         }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.carvo.ui.components.PlatePhotoScannerSection
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
@@ -161,10 +162,18 @@ fun CustomerVehicleLookupScreen(
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = CarvoNavyDark,
+                                unfocusedTextColor = CarvoNavyDark,
                                 focusedContainerColor = Color.Transparent,
                                 unfocusedContainerColor = Color.Transparent,
                                 focusedBorderColor = CarvoGoldAccent,
                                 unfocusedBorderColor = CarvoBorder
+                            ),
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 17.sp,
+                                letterSpacing = 1.5.sp,
+                                color = CarvoNavyDark
                             ),
                             shape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp),
                             modifier = Modifier
@@ -172,6 +181,13 @@ fun CustomerVehicleLookupScreen(
                                 .fillMaxHeight()
                         )
                     }
+
+                    // Plaka Fotoğrafından Otomatik Tanıma (Kamera / Galeri)
+                    PlatePhotoScannerSection(
+                        onPlateDetected = { detected ->
+                            plateInput = detected
+                        }
+                    )
 
                     // Hızlı Örnek Plakalar
                     Row(
