@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AssignmentLate
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -633,6 +635,41 @@ fun ConsultantHomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // SATIR 6: Görev & Hatırlatıcılar | Evrak Merkezi
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CustomIconTile(
+                        title = "Görev & Hatırlatıcılar",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(94.dp),
+                        onClick = { onNavigate(Screen.TasksReminders.route) }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AssignmentLate,
+                            contentDescription = "Görev ve Hatırlatıcılar",
+                            tint = CarvoNavyPrimary,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                    CustomIconTile(
+                        title = "Evrak Merkezi",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(94.dp),
+                        onClick = { onNavigate(Screen.DocumentsCenter.route) }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FolderCopy,
+                            contentDescription = "Evrak Merkezi",
+                            tint = CarvoGoldAccent,
+                            modifier = Modifier.size(34.dp)
+                        )
                     }
                 }
             }

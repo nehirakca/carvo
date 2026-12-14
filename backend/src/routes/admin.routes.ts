@@ -16,6 +16,7 @@ import {
   exportAdminVehiclesExcel,
   exportAdminCustomersExcel,
 } from '../utils/archiveExport';
+import { notifyMatchingSavedSearches } from '../utils/savedSearchMatcher';
 
 /**
  * İşletme Sahibi (ADMIN) Modülü Rotaları — /api/admin/*
@@ -252,6 +253,8 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       },
     });
 
+    notifyMatchingSavedSearches(created).catch(() => {});
+
     return sendSuccess(
       res,
       normalizeLocationOut(enrichVehicleForRole(created, 'ADMIN')),
@@ -300,6 +303,8 @@ router.patch('/vehicles/:id/approve', async (req: AuthenticatedRequest, res: Res
         },
       });
     }
+
+    notifyMatchingSavedSearches(updated).catch(() => {});
 
     return sendSuccess(
       res,

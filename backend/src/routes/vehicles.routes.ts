@@ -7,6 +7,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { optionalAuth, authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
 import { enrichVehicleForRole, computeAdminKpi, closeVehicleSaleRecord } from '../utils/portfolioHelpers';
 import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
+import { notifyMatchingSavedSearches } from '../utils/savedSearchMatcher';
 
 const router = Router();
 
@@ -342,6 +343,10 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
         approver: { select: { id: true, full_name: true } },
       },
     });
+
+    if (status === 'ACTIVE' && freshVehicle) {
+      notifyMatchingSavedSearches(freshVehicle).catch(() => {});
+    }
 
     const msg = status === 'ACTIVE'
       ? 'Araç doğrudan yönetici onayıyla aktif olarak yayına alındı'

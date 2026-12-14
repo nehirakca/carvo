@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,10 +43,12 @@ fun CustomerFavoritesScreen(
     onNavigateTab: (String) -> Unit,
     onNavigateToShowroom: () -> Unit,
     onNavigateToVehicleDetail: (String) -> Unit,
-    onNavigateToAppointment: (String) -> Unit
+    onNavigateToAppointment: (String) -> Unit,
+    onNavigateToCompare: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val favVehicles by customerViewModel.favoriteVehicles.collectAsState()
+    val compareVehicles by customerViewModel.compareVehicles.collectAsState()
     val isLoading by customerViewModel.isLoadingFavorites.collectAsState()
     val notifications by customerViewModel.notifications.collectAsState()
     val unreadMessages by customerViewModel.totalUnreadMessages.collectAsState()
@@ -63,7 +66,18 @@ fun CustomerFavoritesScreen(
         containerColor = CarvoBackground,
         topBar = {
             CustomerCurvedHeader(
-                title = "Favorilerim"
+                title = "Favorilerim",
+                trailingContent = if (compareVehicles.isNotEmpty()) {
+                    {
+                        IconButton(onClick = onNavigateToCompare) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                contentDescription = "Karşılaştır",
+                                tint = CarvoGoldAccent
+                            )
+                        }
+                    }
+                } else null
             )
         },
         bottomBar = {
@@ -163,24 +177,49 @@ fun CustomerFavoritesScreen(
                                             }
                                         }
 
-                                        IconButton(
-                                            onClick = {
-                                                customerViewModel.toggleFavorite(vehicle.id) { _, msg ->
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
+                                        val isCompared = compareVehicles.any { it.id == vehicle.id }
+                                        Row(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .padding(8.dp)
-                                                .size(34.dp)
-                                                .background(CarvoNavyDark.copy(alpha = 0.75f), CircleShape)
+                                                .padding(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Favorite,
-                                                contentDescription = "Favoriden Çıkar",
-                                                tint = CarvoGoldAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    val msg = customerViewModel.toggleCompareVehicle(vehicle)
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                },
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .background(
+                                                        if (isCompared) CarvoGoldAccent else CarvoNavyDark.copy(alpha = 0.75f),
+                                                        CircleShape
+                                                    )
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                                    contentDescription = "Karşılaştır",
+                                                    tint = if (isCompared) CarvoNavyDark else Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    customerViewModel.toggleFavorite(vehicle.id) { _, msg ->
+                                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .background(CarvoNavyDark.copy(alpha = 0.75f), CircleShape)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Favorite,
+                                                    contentDescription = "Favoriden Çıkar",
+                                                    tint = CarvoGoldAccent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
 

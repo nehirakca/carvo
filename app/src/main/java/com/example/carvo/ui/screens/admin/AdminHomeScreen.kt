@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AssignmentLate
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -438,6 +440,41 @@ fun AdminHomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // SATIR 6: Görev & Hatırlatıcılar | Evrak Merkezi
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AdminVectorModuleCard(
+                        title = "Görev & Hatırlatıcılar",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(94.dp),
+                        onClick = { onNavigate("tasks_reminders") }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AssignmentLate,
+                            contentDescription = "Görev ve Hatırlatıcılar",
+                            tint = CarvoNavyPrimary,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                    AdminVectorModuleCard(
+                        title = "Evrak Merkezi",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(94.dp),
+                        onClick = { onNavigate("documents_center") }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FolderCopy,
+                            contentDescription = "Evrak Merkezi",
+                            tint = CarvoGoldAccent,
+                            modifier = Modifier.size(34.dp)
+                        )
                     }
                 }
             }

@@ -2,9 +2,17 @@ import { Router, Response } from 'express';
 import prisma from '../prisma';
 import { authenticateToken, optionalAuth, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import crypto from 'crypto';
 import { enrichVehicleForRole } from '../utils/portfolioHelpers';
 import { streamArchivePdf } from '../utils/archiveExporter';
 import { computeLiveMarketAnalytics } from '../utils/liveAnalytics';
+import {
+  ShowroomFilterCriteria,
+  SavedSearchRow,
+  ensureSavedSearchesTable,
+  serializeSavedSearch,
+  vehicleMatchesCriteria,
+} from '../utils/savedSearchMatcher';
 
 /**
  * Müşteri (CUSTOMER) İzole Modülü Rotaları — /api/customer/*
@@ -14,44 +22,6 @@ import { computeLiveMarketAnalytics } from '../utils/liveAnalytics';
  * randevu ve bildirim verilerine erişim sağlar; maliyet/kâr/iç galeri verileri tamamen gizlidir.
  */
 const router = Router();
-
-function matchCategoryFilter(vehicle: any, category: string): boolean {
-  const cat = category.toUpperCase();
-  if (cat === 'ALL') return true;
-  const body = String(vehicle.body_type || '').toLowerCase();
-  const model = String(vehicle.series_model || '').toLowerCase();
-  const fuel = String(vehicle.fuel_type || '').toLowerCase();
-
-  return whenCategory(cat, body, model, fuel);
-}
-
-function whenCategory(cat: string, body: string, model: string, fuel: string): boolean {
-  switch (cat) {
-    case 'SUV':
-      return (
-        body.includes('suv') ||
-        ['tiguan', '3008', '2008', 'xc60', 'tucson', 'qashqai', 'macan', 'x3', 'glc', 'q5', 'sportage', 'duster', 't10x'].some(
-          (k) => model.includes(k)
-        )
-      );
-    case 'SEDAN':
-      return (
-        body.includes('sedan') ||
-        ['passat', 'megane', 'corolla', 'civic', '320', '520', 'c200', 'e200', 'a4', 'octavia', 'egea'].some(
-          (k) => model.includes(k)
-        )
-      );
-    case 'HATCHBACK':
-      return (
-        body.includes('hatchback') ||
-        ['golf', 'clio', 'polo', 'i20', 'corsa', 'micra', 'leon', 'a180'].some((k) => model.includes(k))
-      );
-    case 'HYBRID_ELECTRIC':
-      return fuel.includes('hibrit') || fuel.includes('elektrik') || fuel.includes('hybrid') || fuel.includes('electric');
-    default:
-      return true;
-  }
-}
 
 async function findCustomerRecordsForUser(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -69,14 +39,47 @@ async function findCustomerRecordsForUser(userId: string) {
   return { user, customerIds: matched.map((c) => c.id) };
 }
 
+function parseOptionalNumber(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseOptionalInt(raw: unknown): number | null {
+  const n = parseOptionalNumber(raw);
+  return n !== null ? Math.round(n) : null;
+}
+
 // 1. GET /api/customer/showroom
-// Sadece ACTIVE (satışta) vitrin araçları — arama, kategori, marka, sıralama destekli
+// Sadece ACTIVE (satışta) vitrin araçları — detaylı filtreleme (fiyat, yıl, km, yakıt, vites, hasar, takas, şehir) + sıralama
 router.get('/showroom', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : 'ALL';
     const brand = typeof req.query.brand === 'string' ? req.query.brand.trim() : 'ALL';
     const sort = typeof req.query.sort === 'string' ? req.query.sort.trim() : 'newest';
+    const fuelType = typeof req.query.fuel_type === 'string' ? req.query.fuel_type.trim() : 'ALL';
+    const transmission = typeof req.query.transmission === 'string' ? req.query.transmission.trim() : 'ALL';
+    const damageStatus = typeof req.query.damage_status === 'string' ? req.query.damage_status.trim() : 'ALL';
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : 'ALL';
+    const tradeInOnly = String(req.query.trade_in_only || '').toLowerCase() === 'true';
+
+    const criteria: ShowroomFilterCriteria = {
+      q,
+      category,
+      brand,
+      min_price: parseOptionalNumber(req.query.min_price),
+      max_price: parseOptionalNumber(req.query.max_price),
+      min_year: parseOptionalInt(req.query.min_year),
+      max_year: parseOptionalInt(req.query.max_year),
+      min_km: parseOptionalInt(req.query.min_km),
+      max_km: parseOptionalInt(req.query.max_km),
+      fuel_type: fuelType,
+      transmission,
+      damage_status: damageStatus,
+      trade_in_only: tradeInOnly,
+      city,
+    };
 
     const orderBy: any =
       sort === 'price_asc'
@@ -85,6 +88,8 @@ router.get('/showroom', optionalAuth, async (req: AuthenticatedRequest, res: Res
         ? { price: 'desc' }
         : sort === 'km_asc'
         ? { km: 'asc' }
+        : sort === 'year_desc'
+        ? { year: 'desc' }
         : { created_at: 'desc' };
 
     const vehiclesRaw = await prisma.vehicle.findMany({
@@ -96,21 +101,18 @@ router.get('/showroom', optionalAuth, async (req: AuthenticatedRequest, res: Res
     });
 
     const brandsSet = new Set<string>();
-    vehiclesRaw.forEach((v) => brandsSet.add(v.brand));
+    const citiesSet = new Set<string>();
+    const fuelsSet = new Set<string>();
+    const transmissionsSet = new Set<string>();
+    vehiclesRaw.forEach((v) => {
+      if (v.brand) brandsSet.add(v.brand);
+      if (v.location_city) citiesSet.add(v.location_city);
+      if (v.fuel_type) fuelsSet.add(v.fuel_type);
+      if (v.transmission) transmissionsSet.add(v.transmission);
+    });
 
     const filtered = vehiclesRaw
-      .filter((v) => {
-        const matchBrand = brand === 'ALL' || v.brand.toLowerCase() === brand.toLowerCase();
-        const matchCat = matchCategoryFilter(v, category);
-        const matchQ =
-          !q ||
-          v.brand.toLowerCase().includes(q) ||
-          v.series_model.toLowerCase().includes(q) ||
-          v.plate.toLowerCase().includes(q) ||
-          (v.location_city || '').toLowerCase().includes(q) ||
-          (v.location_district || '').toLowerCase().includes(q);
-        return matchBrand && matchCat && matchQ;
-      })
+      .filter((v) => vehicleMatchesCriteria(v, criteria))
       .map((v) => enrichVehicleForRole(v, 'CUSTOMER'));
 
     return sendSuccess(
@@ -118,6 +120,9 @@ router.get('/showroom', optionalAuth, async (req: AuthenticatedRequest, res: Res
       {
         total_active_count: vehiclesRaw.length,
         brands: Array.from(brandsSet).sort(),
+        cities: Array.from(citiesSet).sort(),
+        fuel_types: Array.from(fuelsSet).sort(),
+        transmissions: Array.from(transmissionsSet).sort(),
         vehicles: filtered,
       },
       `${filtered.length} vitrin aracı listelendi`
@@ -690,6 +695,170 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
   } catch (error: any) {
     console.error('Customer trade-in offer error:', error);
     return sendError(res, 'Teklif gönderilemedi: ' + error.message, 500);
+  }
+});
+
+// 14. KAYITLI ARAMALAR (Saved Searches + Canlı Eşleşme Sayısı + Yeni İlan Bildirimi)
+router.get('/saved-searches', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    await ensureSavedSearchesTable();
+
+    const [searchesRaw, activeVehicles] = await Promise.all([
+      prisma.$queryRawUnsafe<SavedSearchRow[]>(
+        `SELECT * FROM saved_searches WHERE user_id = ? ORDER BY created_at DESC`,
+        userId
+      ),
+      prisma.vehicle.findMany({
+        where: { status: 'ACTIVE' },
+      }),
+    ]);
+
+    const enriched = (searchesRaw || []).map((raw) => {
+      const s = serializeSavedSearch(raw);
+      return {
+        ...s,
+        matching_count: activeVehicles.filter((v) => vehicleMatchesCriteria(v, s)).length,
+      };
+    });
+
+    return sendSuccess(res, enriched, `${enriched.length} kayıtlı arama listelendi`);
+  } catch (error: any) {
+    console.error('List saved searches error:', error);
+    return sendError(res, 'Kayıtlı aramalar alınamadı: ' + error.message, 500);
+  }
+});
+
+router.post('/saved-searches', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const body = req.body || {};
+    const title = String(body.title || '').trim();
+    if (!title) {
+      return sendError(res, 'Kayıtlı arama için bir isim girin.', 400);
+    }
+
+    await ensureSavedSearchesTable();
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const qVal = body.q ? String(body.q).trim() : null;
+    const categoryVal = body.category ? String(body.category) : 'ALL';
+    const brandVal = body.brand ? String(body.brand) : 'ALL';
+    const minPrice = parseOptionalNumber(body.min_price);
+    const maxPrice = parseOptionalNumber(body.max_price);
+    const minYear = parseOptionalInt(body.min_year);
+    const maxYear = parseOptionalInt(body.max_year);
+    const minKm = parseOptionalInt(body.min_km);
+    const maxKm = parseOptionalInt(body.max_km);
+    const fuelTypeVal = body.fuel_type ? String(body.fuel_type) : 'ALL';
+    const transmissionVal = body.transmission ? String(body.transmission) : 'ALL';
+    const damageStatusVal = body.damage_status ? String(body.damage_status) : 'ALL';
+    const tradeInOnly = body.trade_in_only ? 1 : 0;
+    const cityVal = body.city ? String(body.city) : 'ALL';
+    const notifyEnabled = body.notify_enabled !== undefined ? (body.notify_enabled ? 1 : 0) : 1;
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO saved_searches (
+        id, user_id, title, q, category, brand,
+        min_price, max_price, min_year, max_year, min_km, max_km,
+        fuel_type, transmission, damage_status, trade_in_only, city, notify_enabled, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      userId,
+      title,
+      qVal,
+      categoryVal,
+      brandVal,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      minKm,
+      maxKm,
+      fuelTypeVal,
+      transmissionVal,
+      damageStatusVal,
+      tradeInOnly,
+      cityVal,
+      notifyEnabled,
+      createdAt
+    );
+
+    const rows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
+      `SELECT * FROM saved_searches WHERE id = ? LIMIT 1`,
+      id
+    );
+    const serialized = serializeSavedSearch(rows[0]);
+    const activeVehicles = await prisma.vehicle.findMany({ where: { status: 'ACTIVE' } });
+    const matchingCount = activeVehicles.filter((v) => vehicleMatchesCriteria(v, serialized)).length;
+
+    return sendSuccess(
+      res,
+      { ...serialized, matching_count: matchingCount },
+      'Arama kriterleriniz kaydedildi. Uygun yeni araç geldiğinde bildirim alacaksınız.',
+      201
+    );
+  } catch (error: any) {
+    console.error('Create saved search error:', error);
+    return sendError(res, 'Arama kaydedilemedi: ' + error.message, 500);
+  }
+});
+
+router.patch('/saved-searches/:id', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const { id } = req.params;
+    await ensureSavedSearchesTable();
+
+    const rows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
+      `SELECT * FROM saved_searches WHERE id = ? AND user_id = ? LIMIT 1`,
+      id,
+      userId
+    );
+    if (!rows || rows.length === 0) {
+      return sendError(res, 'Kayıtlı arama bulunamadı.', 404);
+    }
+
+    const existing = rows[0];
+    const { title, notify_enabled } = req.body || {};
+    const nextTitle = title ? String(title).trim() : existing.title;
+    const nextNotify = notify_enabled !== undefined ? (notify_enabled ? 1 : 0) : Number(existing.notify_enabled);
+
+    await prisma.$executeRawUnsafe(
+      `UPDATE saved_searches SET title = ?, notify_enabled = ? WHERE id = ?`,
+      nextTitle,
+      nextNotify,
+      id
+    );
+
+    const updatedRows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
+      `SELECT * FROM saved_searches WHERE id = ? LIMIT 1`,
+      id
+    );
+    return sendSuccess(res, serializeSavedSearch(updatedRows[0]), 'Kayıtlı arama güncellendi');
+  } catch (error: any) {
+    return sendError(res, 'Kayıtlı arama güncellenemedi: ' + error.message, 500);
+  }
+});
+
+router.delete('/saved-searches/:id', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const { id } = req.params;
+    await ensureSavedSearchesTable();
+
+    const rows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
+      `SELECT id FROM saved_searches WHERE id = ? AND user_id = ? LIMIT 1`,
+      id,
+      userId
+    );
+    if (!rows || rows.length === 0) {
+      return sendError(res, 'Kayıtlı arama bulunamadı.', 404);
+    }
+    await prisma.$executeRawUnsafe(`DELETE FROM saved_searches WHERE id = ?`, id);
+    return sendSuccess(res, { id }, 'Kayıtlı arama silindi');
+  } catch (error: any) {
+    return sendError(res, 'Kayıtlı arama silinemedi: ' + error.message, 500);
   }
 });
 

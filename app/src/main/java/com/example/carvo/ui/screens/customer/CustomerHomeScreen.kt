@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -448,7 +449,7 @@ fun CustomerHomeScreen(
                     }
                 }
 
-                // SATIR 4: Sözleşmelerim • e-danışman Yapay Zeka (2 Geniş Kart)
+                // SATIR 4: Sözleşmelerim • Araç Karşılaştır • e-danışman Yapay Zeka (3'lü Kart)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -461,6 +462,29 @@ fun CustomerHomeScreen(
                         onClick = { onNavigate(Screen.CustomerContracts.route) }
                     ) {
                         CustomerContractIcon()
+                    }
+
+                    CustomerHomeTile(
+                        title = "Araç\nKarşılaştır",
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(106.dp),
+                        onClick = { onNavigate(Screen.VehicleCompare.route) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(CarvoNavyPrimary.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                contentDescription = "Araç Karşılaştır",
+                                tint = CarvoNavyPrimary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
 
                     // e-danışman Yapay Zeka (Fütüristik Koyu Lacivert Kart)

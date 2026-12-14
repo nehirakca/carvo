@@ -23,13 +23,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.ConsultantNotification
+import com.example.carvo.ui.components.NotificationTopic
+import com.example.carvo.ui.components.NotificationTopicFilterBar
+import com.example.carvo.ui.components.NotificationTopicGroupHeader
+import com.example.carvo.ui.components.groupNotificationsByTopic
 import com.example.carvo.ui.navigation.Screen
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
 
 /**
- * Satış Danışmanı (CONSULTANT) Bildirimler Ekranı
+ * Satış Danışmanı (CONSULTANT) Bildirimler Ekranı — Konularına Göre Otomatik Gruplu
  * GET /api/consultant/notifications
  * Dosya Sahibi: Nehir Akca (feat/consultant-panel)
  */
@@ -47,9 +51,32 @@ fun ConsultantNotificationsScreen(
     val isLoading by consultantViewModel.isLoadingNotifications.collectAsState()
 
     val unreadCount = notifications.count { !it.isRead }
+    var selectedTopic by remember { mutableStateOf<NotificationTopic?>(null) }
+    val collapsedTopics = remember { mutableStateMapOf<NotificationTopic, Boolean>() }
 
     LaunchedEffect(Unit) {
         consultantViewModel.fetchNotifications()
+    }
+
+    val topicGroups = remember(notifications) {
+        groupNotificationsByTopic(
+            items = notifications,
+            categoryOf = { it.category },
+            titleOf = { it.title },
+            messageOf = { it.message },
+            isReadOf = { it.isRead }
+        )
+    }
+
+    LaunchedEffect(topicGroups) {
+        val sel = selectedTopic
+        if (sel != null && topicGroups.none { it.topic == sel }) {
+            selectedTopic = null
+        }
+    }
+
+    val visibleGroups = remember(topicGroups, selectedTopic) {
+        if (selectedTopic == null) topicGroups else topicGroups.filter { it.topic == selectedTopic }
     }
 
     Scaffold(
@@ -96,64 +123,93 @@ fun ConsultantNotificationsScreen(
             )
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(CarvoBackground)
         ) {
-            when {
-                isLoading && notifications.isEmpty() -> {
-                    CircularProgressIndicator(
-                        color = CarvoNavyPrimary,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                notifications.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = null,
-                            tint = CarvoTextSecondary,
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Henüz bildiriminiz yok",
+            if (topicGroups.isNotEmpty()) {
+                NotificationTopicFilterBar(
+                    groups = topicGroups,
+                    totalCount = notifications.size,
+                    selectedTopic = selectedTopic,
+                    onSelectTopic = { selectedTopic = it }
+                )
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    isLoading && notifications.isEmpty() -> {
+                        CircularProgressIndicator(
                             color = CarvoNavyPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Yeni müşteri/randevu atamaları ve ilan onay/revize bildirimleri burada görünür.",
-                            color = CarvoTextSecondary,
-                            fontSize = 12.sp
+                            modifier = Modifier.align(Alignment.Center)
                         )
                     }
-                }
-                else -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(notifications, key = { it.id }) { notif ->
-                            ConsultantNotificationCard(
-                                notification = notif,
-                                onClick = {
-                                    if (!notif.isRead) {
-                                        consultantViewModel.markNotificationRead(notif.id)
-                                    }
-                                    notif.targetRoute?.takeIf { it.isNotBlank() }?.let { route ->
-                                        onNavigate(route)
+                    notifications.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsNone,
+                                contentDescription = null,
+                                tint = CarvoTextSecondary,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Henüz bildiriminiz yok",
+                                color = CarvoNavyPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Yeni müşteri/randevu atamaları ve ilan onay/revize bildirimleri konularına göre burada gruplanır.",
+                                color = CarvoTextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            visibleGroups.forEach { group ->
+                                val isExpanded = collapsedTopics[group.topic] != true
+                                item(key = "header_${group.topic.name}") {
+                                    NotificationTopicGroupHeader(
+                                        topic = group.topic,
+                                        itemCount = group.items.size,
+                                        unreadCount = group.unreadCount,
+                                        isExpanded = isExpanded,
+                                        onToggleExpand = {
+                                            collapsedTopics[group.topic] = isExpanded
+                                        }
+                                    )
+                                }
+
+                                if (isExpanded) {
+                                    items(group.items, key = { it.id }) { notif ->
+                                        ConsultantNotificationCard(
+                                            notification = notif,
+                                            topic = group.topic,
+                                            onClick = {
+                                                if (!notif.isRead) {
+                                                    consultantViewModel.markNotificationRead(notif.id)
+                                                }
+                                                notif.targetRoute?.takeIf { it.isNotBlank() }?.let { route ->
+                                                    onNavigate(route)
+                                                }
+                                            }
+                                        )
                                     }
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -165,15 +221,9 @@ fun ConsultantNotificationsScreen(
 @Composable
 private fun ConsultantNotificationCard(
     notification: ConsultantNotification,
+    topic: NotificationTopic,
     onClick: () -> Unit
 ) {
-    val (icon, tint, categoryLabel) = when (notification.category.uppercase()) {
-        "APPROVAL" -> Triple(Icons.Default.Verified, CarvoPendingYellow, "İlan Onayı")
-        "APPOINTMENT" -> Triple(Icons.Default.EventAvailable, Color(0xFF64B5F6), "Randevu")
-        "SALE" -> Triple(Icons.Default.MonetizationOn, CarvoSuccessGreen, "Satış")
-        else -> Triple(Icons.Default.NotificationsActive, CarvoGoldAccent, "Carvo Bilgi")
-    }
-
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
@@ -199,9 +249,9 @@ private fun ConsultantNotificationCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = topic.icon,
                     contentDescription = null,
-                    tint = tint,
+                    tint = if (notification.isRead) Color(0xFF94A3B8) else CarvoGoldAccent,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -213,8 +263,8 @@ private fun ConsultantNotificationCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = categoryLabel,
-                        color = CarvoGoldAccent,
+                        text = topic.title,
+                        color = topic.accentColor,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
                     )
