@@ -284,3 +284,67 @@ model VehicleTour360 {
 
   @@map("vehicle_tours_360")
 }
+
+model SavedSearch {
+  id             String   @id @default(uuid())
+  user_id        String
+  title          String
+  q              String?
+  category       String?  @default("ALL")
+  brand          String?  @default("ALL")
+  min_price      Float?
+  max_price      Float?
+  min_year       Int?
+  max_year       Int?
+  min_km         Int?
+  max_km         Int?
+  fuel_type      String?  @default("ALL")
+  transmission   String?  @default("ALL")
+  damage_status  String?  @default("ALL")
+  trade_in_only  Boolean  @default(false)
+  city           String?  @default("ALL")
+  notify_enabled Boolean  @default(true)
+  created_at     DateTime @default(now())
+
+  @@index([user_id], map: "idx_saved_searches_user")
+  @@map("saved_searches")
+}
+
+model OperationTask {
+  id             String    @id @default(uuid())
+  title          String
+  description    String?
+  category       String    @default("GENERAL") // GENERAL, EXPERTISE, CUSTOMER_FOLLOWUP, LISTING, DOCUMENT, APPOINTMENT
+  priority       String    @default("MEDIUM")  // LOW, MEDIUM, HIGH
+  status         String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  due_date       String    // YYYY-MM-DD
+  assigned_to_id String?
+  created_by_id  String?
+  vehicle_id     String?
+  customer_id    String?
+  completed_at   DateTime?
+  created_at     DateTime  @default(now())
+
+  @@index([assigned_to_id, status], map: "idx_operation_tasks_assignee")
+  @@map("operation_tasks")
+}
+
+model VehicleDocument {
+  id                  String   @id @default(uuid())
+  title               String
+  doc_type            String   // RUHSAT, EKSPERTIZ, VEKALETNAME, NOTER_DEVIR, SIGORTA, KASKO, SOZLESME, DIGER
+  file_url            String
+  file_name           String
+  mime_type           String   @default("application/pdf")
+  file_size_bytes     Int?
+  expiry_date         String?  // YYYY-MM-DD
+  notes               String?
+  vehicle_id          String?
+  contract_id         String?
+  uploaded_by_id      String?
+  is_customer_visible Boolean  @default(false)
+  created_at          DateTime @default(now())
+
+  @@index([vehicle_id], map: "idx_vehicle_documents_vehicle")
+  @@map("vehicle_documents")
+}
