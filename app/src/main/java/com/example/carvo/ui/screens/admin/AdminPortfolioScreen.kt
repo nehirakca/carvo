@@ -54,7 +54,8 @@ fun AdminPortfolioScreen(
     adminViewModel: AdminViewModel,
     onNavigateBack: () -> Unit,
     onNavigateToAddListing: () -> Unit,
-    onNavigateToVehicleDetail: (String) -> Unit
+    onNavigateToVehicleDetail: (String) -> Unit,
+    onNavigateToContract: () -> Unit = {}
 ) {
     val vehicles by adminViewModel.vehicles.collectAsState()
     val kpi by adminViewModel.kpi.collectAsState()
@@ -128,13 +129,22 @@ fun AdminPortfolioScreen(
     }
 
     if (vehicleToCloseSale != null) {
+        val targetVehicle = vehicleToCloseSale!!
         AdminCloseSaleDialog(
-            vehicle = vehicleToCloseSale!!,
+            vehicle = targetVehicle,
             onDismiss = { vehicleToCloseSale = null },
             onConfirm = { req ->
-                adminViewModel.closeSale(vehicleToCloseSale!!.id, req) {
-                    vehicleToCloseSale = null
-                }
+                viewModel.setPendingContractDraft(
+                    CarvoViewModel.PendingContractDraft(
+                        vehicleId = targetVehicle.id,
+                        buyerName = req.buyerName,
+                        buyerPhone = req.buyerPhone,
+                        contractPrice = req.finalSalePrice,
+                        notaryNote = req.notaryNote
+                    )
+                )
+                vehicleToCloseSale = null
+                onNavigateToContract()
             }
         )
     }
@@ -581,7 +591,7 @@ private fun AdminCloseSaleDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B263B))
             ) {
-                Text("Satışı Kapat", color = Color(0xFFE5C158))
+                Text("Sözleşme Hazırla", color = Color(0xFFE5C158), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

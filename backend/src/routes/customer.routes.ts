@@ -623,4 +623,74 @@ router.get('/vehicles/:id/tours', optionalAuth, async (req: AuthenticatedRequest
   }
 });
 
+// 13. POST /api/customer/trade-in-offer
+// Müşteri "Aracımı Sat / Takas Teklifi Ver" başvurusu
+router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const {
+      offer_type,
+      brand,
+      series_model,
+      year,
+      km,
+      fuel_type,
+      transmission,
+      plate,
+      expected_price,
+      damage_notes,
+      contact_phone,
+      target_vehicle_label,
+    } = req.body || {};
+
+    if (!brand || !series_model || !year) {
+      return sendError(res, 'Marka, model ve yıl alanları zorunludur.', 400);
+    }
+
+    const isTradeIn = String(offer_type || 'SELL').toUpperCase() === 'TRADE_IN';
+    const title = isTradeIn
+      ? `Yeni Takas Teklifi: ${year} ${brand} ${series_model}`
+      : `Yeni Araç Satış Teklifi: ${year} ${brand} ${series_model}`;
+
+    const priceText = expected_price ? `${Number(expected_price).toLocaleString('tr-TR')} TL` : 'Belirtilmedi';
+    const kmText = km ? `${Number(km).toLocaleString('tr-TR')} km` : '-';
+    const phoneText = contact_phone || user?.phone || '-';
+    const senderName = user?.full_name || 'Carvo Müşteri';
+    const targetText = isTradeIn && target_vehicle_label ? ` | Takas İstenen: ${target_vehicle_label}` : '';
+    const damageText = damage_notes ? ` | Not: ${damage_notes}` : '';
+
+    const message = `${senderName} (${phoneText}) — ${year} ${brand} ${series_model} (${plate || 'Plakasız'}, ${kmText}, ${fuel_type || 'Benzin'}/${transmission || 'Otomatik'}) | Beklenti: ${priceText}${targetText}${damageText}`;
+
+    await prisma.notification.createMany({
+      data: [
+        {
+          target_role: 'ADMIN',
+          title,
+          message,
+          is_read: false,
+        },
+        {
+          target_role: 'CONSULTANT',
+          title,
+          message,
+          is_read: false,
+        },
+      ],
+    });
+
+    return sendSuccess(
+      res,
+      { submitted: true, title, message },
+      isTradeIn
+        ? 'Takas teklifiniz Carvo uzman ekibine iletildi! En kısa sürede sizinle iletişime geçilecektir.'
+        : 'Araç satış teklifiniz Carvo uzman ekibine iletildi! En kısa sürede değerleme dönüşü yapılacaktır.',
+      201
+    );
+  } catch (error: any) {
+    console.error('Customer trade-in offer error:', error);
+    return sendError(res, 'Teklif gönderilemedi: ' + error.message, 500);
+  }
+});
+
 export default router;

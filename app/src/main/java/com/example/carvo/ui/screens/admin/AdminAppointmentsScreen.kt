@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.AdminAppointmentItem
+import com.example.carvo.ui.components.AppointmentCalendarCard
 import com.example.carvo.ui.viewmodel.AdminViewModel
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 
@@ -51,8 +52,16 @@ fun AdminAppointmentsScreen(
         }
     }
 
-    val filtered = remember(appointments, selectedStatus) {
-        appointments.filter { selectedStatus == "ALL" || it.status.equals(selectedStatus, ignoreCase = true) }
+    var selectedDate by remember { mutableStateOf<String?>(null) }
+    val appointmentDates = remember(appointments) {
+        appointments.mapNotNull { it.appointmentDate?.take(10) }.toSet()
+    }
+    val filtered = remember(appointments, selectedStatus, selectedDate) {
+        appointments.filter { appt ->
+            val matchStatus = selectedStatus == "ALL" || appt.status.equals(selectedStatus, ignoreCase = true)
+            val matchDate = selectedDate == null || appt.appointmentDate?.startsWith(selectedDate!!) == true
+            matchStatus && matchDate
+        }
     }
 
     Scaffold(
@@ -118,6 +127,13 @@ fun AdminAppointmentsScreen(
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item(key = "calendar") {
+                        AppointmentCalendarCard(
+                            appointmentDates = appointmentDates,
+                            selectedDate = selectedDate,
+                            onSelectDate = { selectedDate = it }
+                        )
+                    }
                     items(filtered, key = { it.id }) { appt ->
                         AdminAppointmentCard(
                             appt = appt,

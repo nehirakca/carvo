@@ -113,13 +113,13 @@ fun ConsultantMarketAnalysisScreen(
         bottomBar = {
             if (isAdmin) {
                 CarvoBottomBar(
-                    currentRoute = Screen.Home.route,
+                    currentRoute = Screen.MarketAnalysis.route,
                     unreadNotificationCount = unreadCount,
                     onNavigateTab = onNavigateTab
                 )
             } else {
                 ConsultantBottomBar(
-                    currentRoute = Screen.Home.route,
+                    currentRoute = Screen.MarketAnalysis.route,
                     unreadNotificationCount = unreadCount,
                     onNavigateTab = onNavigateTab
                 )
@@ -335,7 +335,7 @@ fun ConsultantMarketAnalysisScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Bu filtre için veritabanında fiyat verisi bulunmuyor.",
+                                text = "Seçtiğiniz şehirde bu model için henüz aktif ilan bulunmuyor. \"Tüm Türkiye\" seçeneğiyle genel piyasa verilerini inceleyebilirsiniz.",
                                 color = CarvoTextSecondary,
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center

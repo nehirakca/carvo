@@ -142,7 +142,7 @@ class ConsultantViewModel : ViewModel() {
         selectedCoverIndex: Int,
         exteriorVideoUri: String? = null,
         interiorVideoUri: String? = null,
-        onResult: (success: Boolean, message: String) -> Unit
+        onResult: (success: Boolean, message: String, createdVehicleId: String?) -> Unit
     ) {
         viewModelScope.launch {
             try {
@@ -151,16 +151,29 @@ class ConsultantViewModel : ViewModel() {
                     if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("/uploads/")) {
                         uploadedUrls.add(uriStr)
                     } else {
-                        val b64 = PhotoHelper.encodeUriToBase64Jpeg(context.applicationContext, uriStr)
+                        val b64 = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            PhotoHelper.encodeUriToBase64Jpeg(context.applicationContext, uriStr)
+                        }
                         if (b64 != null) {
-                            val uploadRes = RetrofitClient.vehicleApi.uploadPhoto(
-                                UploadPhotoRequest(imageBase64 = b64)
-                            )
-                            if (uploadRes.success && uploadRes.data != null) {
-                                uploadedUrls.add(uploadRes.data.url)
+                            val reqBody = UploadPhotoRequest(imageBase64 = b64)
+                            val uploadedUrl = runCatching {
+                                val res1 = RetrofitClient.vehicleApi.uploadPhoto(reqBody)
+                                if (res1.success && res1.data != null) res1.data.url else null
+                            }.getOrNull() ?: runCatching {
+                                val res2 = RetrofitClient.adminApi.uploadPhoto(
+                                    com.example.carvo.data.model.AdminUploadPhotoRequest(imageBase64 = b64)
+                                )
+                                if (res2.success && res2.data != null) res2.data.url else null
+                            }.getOrNull()
+                            if (!uploadedUrl.isNullOrBlank()) {
+                                uploadedUrls.add(uploadedUrl)
                             }
                         }
                     }
+                }
+                if (photoUris.isNotEmpty() && uploadedUrls.isEmpty()) {
+                    onResult(false, "Seçilen fotoğraf sunucuya yüklenemedi. Lütfen tekrar deneyin.", null)
+                    return@launch
                 }
 
                 // 360° Dış ve İç Video Turlarını sunucuya yükle (veya doğrudan URL ise koru)
@@ -201,12 +214,12 @@ class ConsultantViewModel : ViewModel() {
                     fetchPerformanceReport()
                     fetchLiveMarketAnalytics()
                     fetchLiveSalesAnalytics()
-                    onResult(true, res.message ?: "İlanınız yönetici onayına gönderildi")
+                    onResult(true, res.message ?: "İlanınız yönetici onayına gönderildi", res.data?.id)
                 } else {
-                    onResult(false, res.message ?: "İlan kaydedilemedi.")
+                    onResult(false, res.message ?: "İlan kaydedilemedi.", null)
                 }
             } catch (e: Exception) {
-                onResult(false, extractError(e))
+                onResult(false, extractError(e), null)
             }
         }
     }

@@ -74,6 +74,8 @@ fun VehicleDetailScreen(
     val scope = rememberCoroutineScope()
 
     var showEditListingDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var isDeletingListing by remember { mutableStateOf(false) }
 
     val vehicle = remember(vehicles, vehicleId) {
         vehicles.find { it.id == vehicleId }
@@ -190,6 +192,77 @@ fun VehicleDetailScreen(
         }
     }
 
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeletingListing) showDeleteConfirmDialog = false },
+            containerColor = CarvoCardSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.DeleteForever,
+                    contentDescription = null,
+                    tint = Color(0xFFC62828),
+                    modifier = Modifier.size(34.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "İlanı Kalıcı Olarak Sil",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "${vehicle.brand} ${vehicle.seriesModel} (${vehicle.plate}) ilanını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.",
+                    color = CarvoTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDeletingListing,
+                    onClick = {
+                        isDeletingListing = true
+                        scope.launch {
+                            try {
+                                val res = RetrofitClient.consultantApi.deleteVehicle(vehicle.id)
+                                isDeletingListing = false
+                                if (res.success) {
+                                    viewModel.fetchVehicles()
+                                    showDeleteConfirmDialog = false
+                                    showEditListingDialog = false
+                                    Toast.makeText(context, res.message ?: "İlan silindi", Toast.LENGTH_SHORT).show()
+                                    onNavigateBack()
+                                } else {
+                                    Toast.makeText(context, res.message ?: "İlan silinemedi", Toast.LENGTH_LONG).show()
+                                }
+                            } catch (e: Exception) {
+                                isDeletingListing = false
+                                Toast.makeText(context, e.localizedMessage ?: "Silme hatası", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
+                ) {
+                    if (isDeletingListing) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    } else {
+                        Text("Evet, Sil", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeletingListing,
+                    onClick = { showDeleteConfirmDialog = false }
+                ) {
+                    Text("Vazgeç", color = CarvoTextSecondary)
+                }
+            }
+        )
+    }
+
     if (showEditListingDialog && (isConsultant || isAdmin)) {
         var editPlate by remember(vehicle.id) { mutableStateOf(vehicle.plate) }
         var editBrand by remember(vehicle.id) { mutableStateOf(vehicle.brand) }
@@ -215,8 +288,6 @@ fun VehicleDetailScreen(
         var editNotes by remember(vehicle.id) { mutableStateOf(vehicle.mechanicNotes ?: "") }
         var editStatus by remember(vehicle.id) { mutableStateOf(vehicle.status) }
         var isSavingEdit by remember { mutableStateOf(false) }
-        var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-        var isDeletingListing by remember { mutableStateOf(false) }
 
         val statusOptions = listOf(
             "ACTIVE" to "Satışta",
@@ -225,77 +296,6 @@ fun VehicleDetailScreen(
             "PENDING_APPROVAL" to "Onay Bekliyor",
             "SOLD" to "Satıldı"
         )
-
-        if (showDeleteConfirmDialog) {
-            AlertDialog(
-                onDismissRequest = { if (!isDeletingListing) showDeleteConfirmDialog = false },
-                containerColor = CarvoCardSurface,
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.DeleteForever,
-                        contentDescription = null,
-                        tint = Color(0xFFC62828),
-                        modifier = Modifier.size(34.dp)
-                    )
-                },
-                title = {
-                    Text(
-                        text = "İlanı Kalıcı Olarak Sil",
-                        color = CarvoNavyPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                },
-                text = {
-                    Text(
-                        text = "${vehicle.brand} ${vehicle.seriesModel} (${vehicle.plate}) ilanını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.",
-                        color = CarvoTextSecondary,
-                        fontSize = 13.sp
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        enabled = !isDeletingListing,
-                        onClick = {
-                            isDeletingListing = true
-                            scope.launch {
-                                try {
-                                    val res = RetrofitClient.consultantApi.deleteVehicle(vehicle.id)
-                                    isDeletingListing = false
-                                    if (res.success) {
-                                        viewModel.fetchVehicles()
-                                        showDeleteConfirmDialog = false
-                                        showEditListingDialog = false
-                                        Toast.makeText(context, res.message ?: "İlan silindi", Toast.LENGTH_SHORT).show()
-                                        onNavigateBack()
-                                    } else {
-                                        Toast.makeText(context, res.message ?: "İlan silinemedi", Toast.LENGTH_LONG).show()
-                                    }
-                                } catch (e: Exception) {
-                                    isDeletingListing = false
-                                    Toast.makeText(context, e.localizedMessage ?: "Silme hatası", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
-                    ) {
-                        if (isDeletingListing) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        } else {
-                            Text("Evet, Sil", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        enabled = !isDeletingListing,
-                        onClick = { showDeleteConfirmDialog = false }
-                    ) {
-                        Text("Vazgeç", color = CarvoTextSecondary)
-                    }
-                }
-            )
-        }
 
         AlertDialog(
             onDismissRequest = { if (!isSavingEdit) showEditListingDialog = false },
@@ -687,6 +687,7 @@ fun VehicleDetailScreen(
                     }
                 },
                 actions = {
+                    val canDeleteListing = isAdmin || (isConsultant && (vehicle.consultantId == null || vehicle.consultantId == currentUser?.id))
                     if (isConsultant || isAdmin) {
                         IconButton(onClick = { showEditListingDialog = true }) {
                             Icon(
@@ -694,6 +695,15 @@ fun VehicleDetailScreen(
                                 contentDescription = "İlanı Düzenle",
                                 tint = CarvoGoldAccent
                             )
+                        }
+                        if (canDeleteListing) {
+                            IconButton(onClick = { showDeleteConfirmDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "İlanı Sil",
+                                    tint = Color(0xFFFF6B6B)
+                                )
+                            }
                         }
                     } else {
                         IconButton(onClick = {
@@ -1075,8 +1085,29 @@ fun VehicleDetailScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("Kaporta Özeti: ${vehicle.damageStatus ?: "Hatasız / Boyasız"}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CarvoNavyPrimary)
                     if (!vehicle.mechanicNotes.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("Not: ${vehicle.mechanicNotes}", fontSize = 12.sp, color = CarvoTextSecondary)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CarvoBackground,
+                            border = BorderStroke(1.dp, CarvoBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "İlan Açıklaması",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarvoNavyPrimary
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = vehicle.mechanicNotes,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = CarvoTextSecondary
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
 

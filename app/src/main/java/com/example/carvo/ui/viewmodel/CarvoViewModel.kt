@@ -62,6 +62,26 @@ class CarvoViewModel(application: Application) : AndroidViewModel(application) {
     private val _draftListings = MutableStateFlow<List<DraftVehicleListing>>(draftManager.getDrafts())
     val draftListings: StateFlow<List<DraftVehicleListing>> = _draftListings.asStateFlow()
 
+    // 1.2 Satış Kapanışı -> Sözleşme Hazırla Ön-Doldurma Taslağı
+    data class PendingContractDraft(
+        val vehicleId: String,
+        val buyerName: String,
+        val buyerPhone: String? = null,
+        val contractPrice: Double,
+        val notaryNote: String? = null
+    )
+
+    private val _pendingContractDraft = MutableStateFlow<PendingContractDraft?>(null)
+    val pendingContractDraft: StateFlow<PendingContractDraft?> = _pendingContractDraft.asStateFlow()
+
+    fun setPendingContractDraft(draft: PendingContractDraft) {
+        _pendingContractDraft.value = draft
+    }
+
+    fun clearPendingContractDraft() {
+        _pendingContractDraft.value = null
+    }
+
     // 2. Plaka & Şasi Sorgulama State
     private val _lookupResult = MutableStateFlow<VehicleLookupResult?>(null)
     val lookupResult: StateFlow<VehicleLookupResult?> = _lookupResult.asStateFlow()

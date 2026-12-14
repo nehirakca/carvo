@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.Appointment
+import com.example.carvo.ui.components.AppointmentCalendarCard
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
@@ -45,9 +46,14 @@ fun ConsultantAppointmentsScreen(
     val isLoading by consultantViewModel.isLoadingAppointments.collectAsState()
 
     var selectedStatus by remember { mutableStateOf("ALL") }
+    var selectedDate by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         consultantViewModel.fetchAppointments()
+    }
+
+    val appointmentDates = remember(appointments) {
+        appointments.mapNotNull { it.appointmentDate.takeIf { d -> d.length >= 10 }?.take(10) }.toSet()
     }
 
     val statusFilters = listOf(
@@ -59,9 +65,11 @@ fun ConsultantAppointmentsScreen(
         "CANCELLED" to "İptal"
     )
 
-    val filteredAppointments = remember(appointments, selectedStatus) {
+    val filteredAppointments = remember(appointments, selectedStatus, selectedDate) {
         appointments.filter { appt ->
-            selectedStatus == "ALL" || appt.status.equals(selectedStatus, ignoreCase = true)
+            val matchStatus = selectedStatus == "ALL" || appt.status.equals(selectedStatus, ignoreCase = true)
+            val matchDate = selectedDate == null || appt.appointmentDate.startsWith(selectedDate!!)
+            matchStatus && matchDate
         }
     }
 
@@ -121,6 +129,13 @@ fun ConsultantAppointmentsScreen(
                     )
                 }
             }
+
+            AppointmentCalendarCard(
+                appointmentDates = appointmentDates,
+                selectedDate = selectedDate,
+                onSelectDate = { selectedDate = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
 
             when {
                 isLoading && appointments.isEmpty() -> {

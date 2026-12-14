@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
+import com.example.carvo.data.api.RetrofitClient
 import com.example.carvo.data.model.ConsultantVehicle
 import com.example.carvo.data.model.Contract
 import com.example.carvo.data.model.Customer
@@ -62,6 +63,7 @@ fun ConsultantArchiveScreen(
     var isExportingExcel by remember { mutableStateOf(false) }
     var exportedExcelFile by remember { mutableStateOf<ExportedFileResult?>(null) }
     var downloadingPdfKey by remember { mutableStateOf<String?>(null) }
+    var restoringVehicleId by remember { mutableStateOf<String?>(null) }
 
     val tabs = listOf(
         "vehicles" to "Araçlar",
@@ -316,8 +318,31 @@ fun ConsultantArchiveScreen(
                     0 -> ArchiveVehiclesTab(
                         vehicles = archive.vehicles,
                         downloadingPdfKey = downloadingPdfKey,
+                        restoringVehicleId = restoringVehicleId,
                         onDownloadPdf = { v -> handlePdfDownload("vehicle", v.id, v.plate, shareOnly = false) },
-                        onSharePdf = { v -> handlePdfDownload("vehicle", v.id, v.plate, shareOnly = true) }
+                        onSharePdf = { v -> handlePdfDownload("vehicle", v.id, v.plate, shareOnly = true) },
+                        onRestore = { v ->
+                            if (restoringVehicleId == null) {
+                                scope.launch {
+                                    restoringVehicleId = v.id
+                                    try {
+                                        val res = RetrofitClient.consultantApi.restoreVehicle(v.id)
+                                        restoringVehicleId = null
+                                        if (res.success) {
+                                            Toast.makeText(context, res.message ?: "Araç tekrar Satışta portföye geri yüklendi", Toast.LENGTH_SHORT).show()
+                                            consultantViewModel.fetchArchive(tab = "vehicles", q = searchQuery)
+                                            consultantViewModel.fetchVehicles(status = "ALL")
+                                            viewModel.fetchVehicles()
+                                        } else {
+                                            Toast.makeText(context, res.message ?: "Geri yüklenemedi", Toast.LENGTH_LONG).show()
+                                        }
+                                    } catch (e: Exception) {
+                                        restoringVehicleId = null
+                                        Toast.makeText(context, e.localizedMessage ?: "Geri yükleme hatası", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
                     )
                     1 -> ArchiveContractsTab(
                         contracts = archive.contracts,
@@ -336,8 +361,10 @@ fun ConsultantArchiveScreen(
 private fun ArchiveVehiclesTab(
     vehicles: List<ConsultantVehicle>,
     downloadingPdfKey: String?,
+    restoringVehicleId: String?,
     onDownloadPdf: (ConsultantVehicle) -> Unit,
-    onSharePdf: (ConsultantVehicle) -> Unit
+    onSharePdf: (ConsultantVehicle) -> Unit,
+    onRestore: (ConsultantVehicle) -> Unit
 ) {
     val kmFormatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR")) }
     if (vehicles.isEmpty()) {
@@ -519,6 +546,26 @@ private fun ArchiveVehiclesTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            OutlinedButton(
+                                onClick = { onRestore(vehicle) },
+                                enabled = restoringVehicleId == null,
+                                border = BorderStroke(1.dp, CarvoGoldAccent),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                if (restoringVehicleId == vehicle.id) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 2.dp,
+                                        color = CarvoNavyPrimary
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Restore, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(14.dp))
+                                }
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Geri Yükle", color = CarvoNavyPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                             IconButton(
                                 onClick = { onSharePdf(vehicle) },
                                 enabled = downloadingPdfKey == null,

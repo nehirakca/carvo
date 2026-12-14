@@ -100,3 +100,19 @@ data class SendDirectMessageRequest(
 data class UnreadCountResponse(
     @SerializedName("unread_count") val unreadCount: Int = 0
 )
+
+
+data class TradeInOfferRequest(
+    @SerializedName("offer_type") val offerType: String = "SELL",
+    @SerializedName("brand") val brand: String,
+    @SerializedName("series_model") val seriesModel: String,
+    @SerializedName("year") val year: Int,
+    @SerializedName("km") val km: Int? = null,
+    @SerializedName("fuel_type") val fuelType: String? = "Benzin",
+    @SerializedName("transmission") val transmission: String? = "Otomatik",
+    @SerializedName("plate") val plate: String? = null,
+    @SerializedName("expected_price") val expectedPrice: Double? = null,
+    @SerializedName("damage_notes") val damageNotes: String? = null,
+    @SerializedName("contact_phone") val contactPhone: String? = null,
+    @SerializedName("target_vehicle_label") val targetVehicleLabel: String? = null
+)
