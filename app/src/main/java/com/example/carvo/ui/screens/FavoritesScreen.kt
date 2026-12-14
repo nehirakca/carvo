@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.ui.components.CarvoBottomBar
+import com.example.carvo.ui.components.resolveVehicleCoordinates
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import java.text.NumberFormat
@@ -144,9 +145,18 @@ fun FavoritesScreen(
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OutlinedButton(
                                                 onClick = {
-                                                    val lat = vehicle.locationLat ?: 41.1082
-                                                    val lng = vehicle.locationLng ?: 29.0201
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng")))
+                                                    val (lat, lng) = resolveVehicleCoordinates(
+                                                        lat = vehicle.resolvedLatitude,
+                                                        lng = vehicle.resolvedLongitude,
+                                                        city = vehicle.locationCity,
+                                                        district = vehicle.locationDistrict
+                                                    )
+                                                    val label = Uri.encode("${vehicle.locationDistrict ?: "Maslak"}, ${vehicle.locationCity ?: "İstanbul"}")
+                                                    try {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)")))
+                                                    } catch (_: Exception) {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=16/$lat/$lng")))
+                                                    }
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                 shape = RoundedCornerShape(8.dp)

@@ -10,6 +10,7 @@ import {
   enrichVehicleForRole,
   computeAdminKpi,
   closeVehicleSaleRecord,
+  resolveDefaultVehicleCoordinates,
 } from '../utils/portfolioHelpers';
 import {
   exportAdminVehiclesExcel,
@@ -26,13 +27,21 @@ const router = Router();
 router.use(authenticateToken, requireRoles(['ADMIN']));
 
 function normalizeLocationOut(v: any) {
+  const coords = resolveDefaultVehicleCoordinates(
+    v.latitude ?? v.location_lat,
+    v.longitude ?? v.location_lng,
+    v.location_city,
+    v.location_district
+  );
   return {
     ...v,
     city: v.location_city ?? null,
     district: v.location_district ?? null,
     full_address: v.location_address ?? null,
-    latitude: v.latitude ?? v.location_lat ?? null,
-    longitude: v.longitude ?? v.location_lng ?? null,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    location_lat: coords.latitude,
+    location_lng: coords.longitude,
     media_source: v.media_source ?? null,
   };
 }

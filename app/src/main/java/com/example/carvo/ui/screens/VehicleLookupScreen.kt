@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.model.VehicleLookupResult
+import com.example.carvo.ui.components.PlatePhotoScannerSection
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import java.text.NumberFormat
@@ -114,11 +115,20 @@ fun VehicleLookupScreen(
                         // Plaka Yazısı Girişi
                         OutlinedTextField(
                             value = plateInput,
-                            onValueChange = { plateInput = it.uppercase() },
+                            onValueChange = { plateInput = it.uppercase().take(12) },
                             placeholder = { Text("34 ABC 123", color = Color.LightGray) },
                             singleLine = true,
+                            trailingIcon = {
+                                if (plateInput.isNotEmpty()) {
+                                    IconButton(onClick = { plateInput = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Temizle", tint = CarvoTextSecondary)
+                                    }
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = CarvoNavyDark,
+                                unfocusedTextColor = CarvoNavyDark,
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
                                 focusedContainerColor = Color.Transparent,
@@ -134,7 +144,16 @@ fun VehicleLookupScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // PLAKA FOTOĞRAFINDAN OTOMATİK PLAKA TANIMA (KAMERA / GALERİ)
+                    PlatePhotoScannerSection(
+                        onPlateDetected = { detected ->
+                            plateInput = detected
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     // SORGULA ALTIN BUTONU
                     Button(

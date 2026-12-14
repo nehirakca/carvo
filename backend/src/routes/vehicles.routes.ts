@@ -240,6 +240,8 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
       location_address,
       location_lat,
       location_lng,
+      latitude,
+      longitude,
       initial_expenses,
     } = req.body;
 
@@ -297,8 +299,10 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
         location_city: location_city || 'İstanbul',
         location_district: location_district || 'Maslak',
         location_address: location_address || null,
-        location_lat: location_lat !== undefined && location_lat !== null ? parseFloat(location_lat.toString()) : null,
-        location_lng: location_lng !== undefined && location_lng !== null ? parseFloat(location_lng.toString()) : null,
+        latitude: (latitude ?? location_lat) !== undefined && (latitude ?? location_lat) !== null ? parseFloat(String(latitude ?? location_lat)) : null,
+        longitude: (longitude ?? location_lng) !== undefined && (longitude ?? location_lng) !== null ? parseFloat(String(longitude ?? location_lng)) : null,
+        location_lat: (location_lat ?? latitude) !== undefined && (location_lat ?? latitude) !== null ? parseFloat(String(location_lat ?? latitude)) : null,
+        location_lng: (location_lng ?? longitude) !== undefined && (location_lng ?? longitude) !== null ? parseFloat(String(location_lng ?? longitude)) : null,
         consultant_id: consultantId,
         approved_by: approvedBy,
       },

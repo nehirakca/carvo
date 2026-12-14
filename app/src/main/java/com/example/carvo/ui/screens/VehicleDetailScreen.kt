@@ -2,9 +2,7 @@ package com.example.carvo.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.MediaController
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -21,24 +19,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.api.RetrofitClient
 import com.example.carvo.data.model.UpdateConsultantVehicleRequest
 import com.example.carvo.data.model.VehicleTours360Response
 import com.example.carvo.ui.components.ExpertisePartsEditor
 import com.example.carvo.ui.components.MiniVehicleMapBox
+import com.example.carvo.ui.components.VehicleHeroMediaGallery
+import com.example.carvo.ui.components.VehicleMediaItem
+import com.example.carvo.ui.components.VehicleMediaLightboxDialog
 import com.example.carvo.ui.components.buildDamageSummaryFromExpertise
+import com.example.carvo.ui.components.buildVehicleMediaItems
 import com.example.carvo.ui.components.defaultExpertiseMap
 import com.example.carvo.ui.components.parseExpertiseMapFromJson
 import com.example.carvo.ui.components.resolveVehicleCoordinates
@@ -88,7 +86,7 @@ fun VehicleDetailScreen(
     }
 
     var tours360 by remember(vehicleId) { mutableStateOf<VehicleTours360Response?>(null) }
-    var activeTourVideo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var fullscreenMediaIndex by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(vehicleId) {
         runCatching {
@@ -99,59 +97,26 @@ fun VehicleDetailScreen(
         }
     }
 
-    activeTourVideo?.let { (tourTitle, resolvedUrl) ->
-        AlertDialog(
-            onDismissRequest = { activeTourVideo = null },
-            containerColor = CarvoNavyDark,
-            title = {
-                Text(
-                    text = tourTitle,
-                    color = CarvoGoldAccent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(240.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(Uri.parse(resolvedUrl))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = true
-                                    start()
-                                }
-                                setOnErrorListener { _, _, _ ->
-                                    Toast.makeText(ctx, "Video oynatıcıya aktarılıyor...", Toast.LENGTH_SHORT).show()
-                                    runCatching {
-                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)))
-                                    }
-                                    true
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { activeTourVideo = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent)
-                ) {
-                    Text("Kapat", color = CarvoNavyDark, fontWeight = FontWeight.Bold)
-                }
-            }
+    val mediaItems = remember(
+        vehicle?.coverImageUrl,
+        vehicle?.imagesJson,
+        tours360?.exteriorVideoUrl,
+        tours360?.interiorVideoUrl
+    ) {
+        buildVehicleMediaItems(
+            coverImageUrl = vehicle?.coverImageUrl,
+            imagesJson = vehicle?.imagesJson,
+            exteriorVideoUrl = tours360?.exteriorVideoUrl,
+            interiorVideoUrl = tours360?.interiorVideoUrl
+        )
+    }
+
+    fullscreenMediaIndex?.let { startIndex ->
+        VehicleMediaLightboxDialog(
+            mediaItems = mediaItems,
+            initialIndex = startIndex,
+            vehicleTitle = vehicle?.let { "${it.brand} ${it.seriesModel}" } ?: "Araç Medya Galerisi",
+            onDismiss = { fullscreenMediaIndex = null }
         )
     }
 
@@ -197,10 +162,17 @@ fun VehicleDetailScreen(
         }
     }
 
-    val (resolvedLat, resolvedLng) = remember(vehicle.locationLat, vehicle.locationLng, vehicle.locationCity, vehicle.locationDistrict) {
+    val (resolvedLat, resolvedLng) = remember(
+        vehicle.latitude,
+        vehicle.longitude,
+        vehicle.locationLat,
+        vehicle.locationLng,
+        vehicle.locationCity,
+        vehicle.locationDistrict
+    ) {
         resolveVehicleCoordinates(
-            lat = vehicle.locationLat,
-            lng = vehicle.locationLng,
+            lat = vehicle.resolvedLatitude,
+            lng = vehicle.resolvedLongitude,
             city = vehicle.locationCity,
             district = vehicle.locationDistrict
         )
@@ -213,7 +185,7 @@ fun VehicleDetailScreen(
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            val webUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=$resolvedLat,$resolvedLng")
+            val webUri = Uri.parse("https://www.openstreetmap.org/?mlat=$resolvedLat&mlon=$resolvedLng#map=16/$resolvedLat/$resolvedLng")
             context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
         }
     }
@@ -827,45 +799,25 @@ fun VehicleDetailScreen(
                 .background(CarvoBackground)
                 .verticalScroll(rememberScrollState())
         ) {
-            // 1. HERO FOTOĞRAF
-            Box(modifier = Modifier.fillMaxWidth().height(235.dp)) {
-                val heroImg = NetworkConfig.resolveMediaUrl(vehicle.coverImageUrl)
-                    ?: "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80"
-                AsyncImage(
-                    model = heroImg,
-                    contentDescription = "${vehicle.brand} ${vehicle.seriesModel}",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = CarvoCardSurface,
-                    border = BorderStroke(1.dp, CarvoNavyDark),
-                    modifier = Modifier.padding(14.dp).align(Alignment.TopStart)
-                ) {
-                    Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(color = CarvoPlateBlue, shape = RoundedCornerShape(3.dp), modifier = Modifier.size(width = 16.dp, height = 20.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Text("TR", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold) }
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(vehicle.plate, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CarvoNavyDark)
-                    }
-                }
-
-                val (statusText, statusBg, statusColor) = when (vehicle.status) {
-                    "ACTIVE" -> Triple("Satışta", CarvoSuccessGreen, Color.White)
-                    "PREPARATION" -> Triple("Hazırlıkta", Color(0xFF0284C7), Color.White)
-                    "RESERVED" -> Triple("Kapora Alındı", CarvoWarningOrange, Color.White)
-                    "PENDING_APPROVAL" -> Triple("Onay Bekliyor", CarvoPendingYellow, CarvoNavyDark)
-                    "SOLD" -> Triple("Satıldı", Color.Gray, Color.White)
-                    else -> Triple(vehicle.status, CarvoNavyLight, Color.White)
-                }
-
-                Surface(shape = RoundedCornerShape(12.dp), color = statusBg, modifier = Modifier.padding(14.dp).align(Alignment.TopEnd)) {
-                    Text(statusText, color = statusColor, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
-                }
+            // 1. ÇOKLU FOTOĞRAF & VİDEO HERO GALERİSİ (Büyütülebilir + Sağ/Sol Oklar)
+            val (statusText, statusBg, statusColor) = when (vehicle.status) {
+                "ACTIVE" -> Triple("Satışta", CarvoSuccessGreen, Color.White)
+                "PREPARATION" -> Triple("Hazırlıkta", Color(0xFF0284C7), Color.White)
+                "RESERVED" -> Triple("Kapora Alındı", CarvoWarningOrange, Color.White)
+                "PENDING_APPROVAL" -> Triple("Onay Bekliyor", CarvoPendingYellow, CarvoNavyDark)
+                "SOLD" -> Triple("Satıldı", Color.Gray, Color.White)
+                else -> Triple(vehicle.status, CarvoNavyLight, Color.White)
             }
+
+            VehicleHeroMediaGallery(
+                mediaItems = mediaItems,
+                vehicleTitle = "${vehicle.brand} ${vehicle.seriesModel}",
+                plate = vehicle.plate,
+                statusText = statusText,
+                statusBg = statusBg,
+                statusColor = statusColor,
+                onOpenFullscreen = { index -> fullscreenMediaIndex = index }
+            )
 
             // 2. FİYAT & BAŞLIK KARTI
             Card(
@@ -941,7 +893,10 @@ fun VehicleDetailScreen(
                         ) {
                             if (!extTourResolved.isNullOrBlank()) {
                                 Button(
-                                    onClick = { activeTourVideo = "360° Dış Video Turu" to extTourResolved },
+                                    onClick = {
+                                        val idx = mediaItems.indexOfFirst { it is VehicleMediaItem.Video && it.url == extTourResolved }
+                                        if (idx >= 0) fullscreenMediaIndex = idx
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f)
@@ -953,7 +908,10 @@ fun VehicleDetailScreen(
                             }
                             if (!intTourResolved.isNullOrBlank()) {
                                 OutlinedButton(
-                                    onClick = { activeTourVideo = "360° İç Video Turu" to intTourResolved },
+                                    onClick = {
+                                        val idx = mediaItems.indexOfFirst { it is VehicleMediaItem.Video && it.url == intTourResolved }
+                                        if (idx >= 0) fullscreenMediaIndex = idx
+                                    },
                                     border = BorderStroke(1.2.dp, CarvoGoldAccent),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f)

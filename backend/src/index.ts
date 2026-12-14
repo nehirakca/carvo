@@ -42,7 +42,24 @@ app.use('/api', (_req, res, next) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   next();
 });
-app.use('/uploads', express.static(uploadsDir));
+app.use(
+  '/uploads',
+  express.static(uploadsDir, {
+    acceptRanges: true,
+    setHeaders: (res, filePath) => {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Accept-Ranges', 'bytes');
+      const lower = filePath.toLowerCase();
+      if (lower.endsWith('.mp4')) {
+        res.setHeader('Content-Type', 'video/mp4');
+      } else if (lower.endsWith('.mov')) {
+        res.setHeader('Content-Type', 'video/quicktime');
+      } else if (lower.endsWith('.webm')) {
+        res.setHeader('Content-Type', 'video/webm');
+      }
+    },
+  })
+);
 
 // Health Check
 app.get('/', (req, res) => {

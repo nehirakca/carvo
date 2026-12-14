@@ -1,5 +1,46 @@
 import prisma from '../prisma';
 
+export function resolveDefaultVehicleCoordinates(
+  lat?: number | null,
+  lng?: number | null,
+  city?: string | null,
+  district?: string | null
+): { latitude: number; longitude: number } {
+  const nLat = lat !== undefined && lat !== null ? Number(lat) : NaN;
+  const nLng = lng !== undefined && lng !== null ? Number(lng) : NaN;
+  if (Number.isFinite(nLat) && Number.isFinite(nLng) && (nLat !== 0 || nLng !== 0)) {
+    return { latitude: nLat, longitude: nLng };
+  }
+
+  const key = `${city || ''} ${district || ''}`.toLocaleLowerCase('tr-TR');
+  if (key.includes('bornova')) return { latitude: 38.4622, longitude: 27.2165 };
+  if (key.includes('izmir')) return { latitude: 38.4237, longitude: 27.1428 };
+  if (key.includes('kadıköy') || key.includes('kadikoy')) return { latitude: 40.9909, longitude: 29.0293 };
+  if (key.includes('beşiktaş') || key.includes('besiktas')) return { latitude: 41.0422, longitude: 29.0067 };
+  if (key.includes('ataşehir') || key.includes('atasehir')) return { latitude: 40.9923, longitude: 29.1244 };
+  if (key.includes('maslak') || key.includes('sarıyer') || key.includes('sariyer')) {
+    return { latitude: 41.1086, longitude: 29.0201 };
+  }
+  if (key.includes('istanbul') || key.includes('i̇stanbul')) return { latitude: 41.068, longitude: 29.011 };
+  if (key.includes('çankaya') || key.includes('cankaya')) return { latitude: 39.9035, longitude: 32.8597 };
+  if (key.includes('ankara')) return { latitude: 39.9334, longitude: 32.8597 };
+  if (key.includes('kocaeli') || key.includes('izmit')) return { latitude: 40.7654, longitude: 29.9408 };
+  if (key.includes('mersin') || key.includes('yenişehir') || key.includes('yenisehir')) {
+    return { latitude: 36.8, longitude: 34.605 };
+  }
+  if (key.includes('ordu') || key.includes('altınordu') || key.includes('altinordu')) {
+    return { latitude: 40.9839, longitude: 37.8764 };
+  }
+  if (key.includes('sinop')) return { latitude: 42.0231, longitude: 35.1531 };
+  if (key.includes('bursa')) return { latitude: 40.1885, longitude: 29.061 };
+  if (key.includes('antalya')) return { latitude: 36.8969, longitude: 30.7133 };
+  if (key.includes('adana')) return { latitude: 37.0, longitude: 35.3213 };
+  if (key.includes('konya')) return { latitude: 37.8746, longitude: 32.4932 };
+
+  // Varsayılan Carvo Merkez Showroom (Maslak / İstanbul)
+  return { latitude: 41.1086, longitude: 29.0201 };
+}
+
 export function computeDaysInStock(vehicle: any): number {
   if (vehicle.status === 'SOLD' && typeof vehicle.days_in_stock === 'number') {
     return vehicle.days_in_stock;
@@ -21,10 +62,20 @@ export function enrichVehicleForRole(vehicle: any, role?: string) {
   const estimatedNetProfit = effectiveSalePrice - totalCost;
   const profitMarginPct = totalCost > 0 ? Number(((estimatedNetProfit / totalCost) * 100).toFixed(1)) : 0;
   const daysInStock = computeDaysInStock(vehicle);
+  const coords = resolveDefaultVehicleCoordinates(
+    vehicle.latitude ?? vehicle.location_lat,
+    vehicle.longitude ?? vehicle.location_lng,
+    vehicle.location_city,
+    vehicle.location_district
+  );
 
   if (role === 'ADMIN') {
     return {
       ...vehicle,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      location_lat: coords.latitude,
+      location_lng: coords.longitude,
       total_expenses: totalExpenses,
       total_cost: totalCost,
       estimated_net_profit: estimatedNetProfit,
@@ -48,6 +99,10 @@ export function enrichVehicleForRole(vehicle: any, role?: string) {
 
   return {
     ...publicFields,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    location_lat: coords.latitude,
+    location_lng: coords.longitude,
     days_in_stock: role === 'CONSULTANT' ? daysInStock : undefined,
   };
 }

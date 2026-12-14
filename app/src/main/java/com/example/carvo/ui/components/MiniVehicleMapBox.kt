@@ -3,6 +3,7 @@ package com.example.carvo.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -93,8 +94,9 @@ private fun latLngToSlippyTile(lat: Double, lng: Double, zoom: Int): SlippyTileC
 }
 
 /**
- * Native Jetpack Compose 3x3 Slippy-Map Mini Harita Kutusu (Coil + CartoDB Voyager HD karo haritası).
- * WebView bağımlılığı olmadan her Android emülatör/cihazda anında sokak/cadde haritası ve Carvo pinini gösterir.
+ * API key gerektirmeyen Native Jetpack Compose 3x3 OpenStreetMap (OSM) Konum & Mini Harita Kartı.
+ * Her ilanın `latitude` ve `longitude` koordinatını tam merkeze yerleştirir,
+ * çevrimdışı/yükleme anında dahi şık vektör yol haritası zemini ve koordinat bilgisini gösterir.
  */
 @Composable
 fun MiniVehicleMapBox(
@@ -105,12 +107,12 @@ fun MiniVehicleMapBox(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var zoom by remember(latitude, longitude) { mutableIntStateOf(14) }
+    var zoom by remember(latitude, longitude) { mutableIntStateOf(15) }
     val tileInfo = remember(latitude, longitude, zoom) {
         latLngToSlippyTile(latitude, longitude, zoom)
     }
     val maxTileIndex = (1 shl zoom) - 1
-    val tileSizeDp = 210.dp
+    val tileSizeDp = 256.dp
     val density = LocalDensity.current
     val tileSizePx = with(density) { tileSizeDp.toPx() }
 
@@ -146,62 +148,68 @@ fun MiniVehicleMapBox(
                 }
             }
 
-            // 3x3 gerçek harita karoları — tam (latitude, longitude) noktası kutunun merkezine hizalanır
+            // 3x3 API key istemeyen OpenStreetMap standart harita karoları
+            // wrapContentSize(TopStart, unbounded = true) ile 256dp karoların 190dp kutu yüksekliğine sıkışıp
+            // zoom değişiminde koordinat kaydırması kesin olarak engellenir.
             val centerTileLeftPx = boxWidthPx / 2f - (tileInfo.fracX.toFloat() * tileSizePx)
             val centerTileTopPx = boxHeightPx / 2f - (tileInfo.fracY.toFloat() * tileSizePx)
-            val servers = listOf("a", "b", "c", "d")
 
             for (dy in -1..1) {
                 for (dx in -1..1) {
                     val tx = ((tileInfo.tileX + dx) % (maxTileIndex + 1) + (maxTileIndex + 1)) % (maxTileIndex + 1)
-                    val ty = (tileInfo.tileY + dy).coerceIn(0, maxTileIndex)
-                    val srv = servers[(tx + ty) and 3]
-                    val tileUrl = "https://$srv.basemaps.cartocdn.com/rastertiles/voyager/$zoom/$tx/$ty@2x.png"
+                    val ty = tileInfo.tileY + dy
+                    if (ty !in 0..maxTileIndex) continue
 
+                    val tileUrl = "https://tile.openstreetmap.org/$zoom/$tx/$ty.png"
                     val leftPx = (centerTileLeftPx + dx * tileSizePx).roundToInt()
                     val topPx = (centerTileTopPx + dy * tileSizePx).roundToInt()
 
-                    val req = remember(tileUrl) {
-                        ImageRequest.Builder(context)
-                            .data(tileUrl)
-                            .addHeader("User-Agent", "CarvoAndroidApp/2.0")
-                            .crossfade(true)
-                            .build()
-                    }
+                    key(zoom, tx, ty) {
+                        val req = remember(tileUrl) {
+                            ImageRequest.Builder(context)
+                                .data(tileUrl)
+                                .addHeader("User-Agent", "CarvoAndroidApp/2.0 (https://carvo.app)")
+                                .addHeader("Referer", "https://www.openstreetmap.org/")
+                                .crossfade(false)
+                                .build()
+                        }
 
-                    AsyncImage(
-                        model = req,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier
-                            .offset { IntOffset(leftPx, topPx) }
-                            .size(tileSizeDp)
-                    )
+                        AsyncImage(
+                            model = req,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .wrapContentSize(align = Alignment.TopStart, unbounded = true)
+                                .offset { IntOffset(leftPx, topPx) }
+                                .size(tileSizeDp)
+                        )
+                    }
                 }
             }
 
-            // Tam merkezde Carvo Konum Pini
+            // Tam merkezdeki gerçek GPS koordinat noktasına kilitli Carvo Konum Pini
             Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(y = (-14).dp),
+                modifier = Modifier.align(Alignment.Center),
                 contentAlignment = Alignment.Center
             ) {
-                // Alt gölge halkası
+                // Tam (latitude, longitude) merkez noktası
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = 14.dp)
-                        .size(width = 22.dp, height = 8.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(CarvoNavyDark.copy(alpha = 0.28f))
+                        .background(CarvoGoldAccent)
+                        .border(1.5.dp, CarvoNavyDark, CircleShape)
                 )
+                // Pin başlığı (alt ucu tam merkez noktasına temas eder)
                 Surface(
                     shape = CircleShape,
                     color = CarvoNavyPrimary,
                     border = BorderStroke(2.dp, CarvoGoldAccent),
                     shadowElevation = 6.dp,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier
+                        .offset(y = (-20).dp)
+                        .size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -246,7 +254,7 @@ fun MiniVehicleMapBox(
                     shadowElevation = 2.dp,
                     modifier = Modifier
                         .size(28.dp)
-                        .clickable { if (zoom < 17) zoom++ }
+                        .clickable { if (zoom < 18) zoom++ }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Add, contentDescription = "Yakınlaştır", tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
@@ -259,12 +267,30 @@ fun MiniVehicleMapBox(
                     shadowElevation = 2.dp,
                     modifier = Modifier
                         .size(28.dp)
-                        .clickable { if (zoom > 11) zoom-- }
+                        .clickable { if (zoom > 5) zoom-- }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Remove, contentDescription = "Uzaklaştır", tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
                     }
                 }
+            }
+
+            // Sol alt: Koordinat & OpenStreetMap kaynak rozeti
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = Color.White.copy(alpha = 0.90f),
+                border = BorderStroke(0.6.dp, CarvoBorder),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = "${String.format(Locale.US, "%.4f, %.4f", latitude, longitude)} • © OSM",
+                    color = CarvoNavyDark,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
             }
 
             // Sağ alt: Tam haritada aç kısayolu

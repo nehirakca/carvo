@@ -5,7 +5,11 @@ import crypto from 'crypto';
 import prisma from '../prisma';
 import { authenticateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
-import { computeDaysInStock, enrichVehicleForRole } from '../utils/portfolioHelpers';
+import {
+  computeDaysInStock,
+  enrichVehicleForRole,
+  resolveDefaultVehicleCoordinates,
+} from '../utils/portfolioHelpers';
 import {
   streamConsultantCustomersExcel,
   streamConsultantVehiclesExcel,
@@ -15,6 +19,7 @@ import {
   computeLiveSalesAnalytics,
 } from '../utils/liveAnalytics';
 import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
+import { saveUniversalVideoFile } from '../utils/videoTranscoder';
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Modülü Rotaları — /api/consultant/*
@@ -51,8 +56,12 @@ function mapVehicleWithLocationAliases(vehicle: any, includeSaleFields = false) 
   const locationCity = vehicle.location_city ?? null;
   const locationDistrict = vehicle.location_district ?? null;
   const locationAddress = vehicle.location_address ?? null;
-  const lat = vehicle.latitude ?? vehicle.location_lat ?? null;
-  const lng = vehicle.longitude ?? vehicle.location_lng ?? null;
+  const coords = resolveDefaultVehicleCoordinates(
+    vehicle.latitude ?? vehicle.location_lat,
+    vehicle.longitude ?? vehicle.location_lng,
+    locationCity,
+    locationDistrict
+  );
 
   return {
     ...base,
@@ -62,10 +71,10 @@ function mapVehicleWithLocationAliases(vehicle: any, includeSaleFields = false) 
     location_city: locationCity,
     location_district: locationDistrict,
     location_address: locationAddress,
-    latitude: lat,
-    longitude: lng,
-    location_lat: lat,
-    location_lng: lng,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    location_lat: coords.latitude,
+    location_lng: coords.longitude,
     media_source: vehicle.media_source ?? null,
     days_in_stock: computeDaysInStock(vehicle),
   };
@@ -1297,15 +1306,16 @@ router.post(
         fs.mkdirSync(uploadsDir, { recursive: true });
       }
 
-      const fileName = `tour360_${tourType.toLowerCase()}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-      fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+      const baseName = `tour360_${tourType.toLowerCase()}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const saved = await saveUniversalVideoFile(uploadsDir, baseName, ext, buffer);
 
       return sendSuccess(
         res,
         {
-          url: `/uploads/${fileName}`,
+          url: `/uploads/${saved.fileName}`,
           tour_type: tourType,
-          size_bytes: buffer.length,
+          size_bytes: saved.sizeBytes,
+          transcoded: saved.transcoded,
         },
         `360° ${tourType === 'INTERIOR' ? 'İç' : 'Dış'} video turu sunucuya yüklendi`,
         201
