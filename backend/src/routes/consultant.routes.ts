@@ -21,6 +21,7 @@ import {
 import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
 import { saveUniversalVideoFile } from '../utils/videoTranscoder';
 import { generateAiListingDescription } from '../utils/aiAdvisorEngine';
+import { isSupabaseStorageEnabled, uploadPublicAsset } from '../utils/supabaseStorage';
 
 /**
  * Satış Danışmanı (CONSULTANT) İzole Modülü Rotaları — /api/consultant/*
@@ -29,20 +30,6 @@ import { generateAiListingDescription } from '../utils/aiAdvisorEngine';
  * Tüm endpoint'ler JWT içindeki req.user.id ile tam KVKK veri izolasyonu sağlar.
  */
 const router = Router();
-
-let toursTableReady = false;
-async function ensureTours360Table(): Promise<void> {
-  if (toursTableReady) return;
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS vehicle_tours_360 (
-      vehicle_id TEXT PRIMARY KEY,
-      exterior_video_url TEXT,
-      interior_video_url TEXT,
-      created_at TEXT NOT NULL
-    )
-  `);
-  toursTableReady = true;
-}
 
 router.use(authenticateToken, requireRoles(['CONSULTANT', 'ADMIN']));
 
@@ -327,7 +314,7 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       },
     });
 
-    // 360° İç & Dış Video Turu URL'leri varsa SQLite'a kaydet
+    // 360° İç & Dış Video Turu URL'leri varsa veritabanına kaydet
     const tourExteriorUrl = body.tour_360_exterior_url
       ? String(body.tour_360_exterior_url).trim()
       : null;
@@ -336,15 +323,19 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
       : null;
 
     if (tourExteriorUrl || tourInteriorUrl) {
-      await ensureTours360Table();
-      await prisma.$executeRawUnsafe(
-        `INSERT OR REPLACE INTO vehicle_tours_360 (vehicle_id, exterior_video_url, interior_video_url, created_at)
-         VALUES (?, ?, ?, ?)`,
-        created.id,
-        tourExteriorUrl,
-        tourInteriorUrl,
-        new Date().toISOString()
-      );
+      await prisma.vehicleTour360.upsert({
+        where: { vehicle_id: created.id },
+        create: {
+          vehicle_id: created.id,
+          exterior_video_url: tourExteriorUrl,
+          interior_video_url: tourInteriorUrl,
+          created_at: new Date().toISOString(),
+        },
+        update: {
+          exterior_video_url: tourExteriorUrl,
+          interior_video_url: tourInteriorUrl,
+        },
+      });
     }
 
     if (!isAdmin) {
@@ -587,12 +578,7 @@ router.delete('/vehicles/:id', async (req: AuthenticatedRequest, res: Response) 
     }
 
     // İlişkili alt kayıtları güvenli şekilde temizle / bağlantısını kaldır (FK hatasını önle)
-    try {
-      await ensureTours360Table();
-      await prisma.$executeRawUnsafe(`DELETE FROM vehicle_tours_360 WHERE vehicle_id = ?`, id);
-    } catch {
-      // Tablo henüz yoksa görmezden gel
-    }
+    await prisma.vehicleTour360.deleteMany({ where: { vehicle_id: id } }).catch(() => {});
 
     await prisma.customer.updateMany({ where: { interested_vehicle_id: id }, data: { interested_vehicle_id: null } }).catch(() => {});
     await prisma.appointment.updateMany({ where: { vehicle_id: id }, data: { vehicle_id: null } }).catch(() => {});
@@ -1408,10 +1394,25 @@ router.post(
       const baseName = `tour360_${tourType.toLowerCase()}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
       const saved = await saveUniversalVideoFile(uploadsDir, baseName, ext, buffer);
 
+      let finalUrl = `/uploads/${saved.fileName}`;
+      if (isSupabaseStorageEnabled()) {
+        const diskPath = path.join(uploadsDir, saved.fileName);
+        if (fs.existsSync(diskPath)) {
+          const videoBytes = fs.readFileSync(diskPath);
+          finalUrl = await uploadPublicAsset({
+            folder: 'videos',
+            fileName: saved.fileName,
+            buffer: videoBytes,
+            contentType: saved.fileName.endsWith('.mp4') ? 'video/mp4' : contentType,
+          });
+          fs.unlink(diskPath, () => {});
+        }
+      }
+
       return sendSuccess(
         res,
         {
-          url: `/uploads/${saved.fileName}`,
+          url: finalUrl,
           tour_type: tourType,
           size_bytes: saved.sizeBytes,
           transcoded: saved.transcoded,

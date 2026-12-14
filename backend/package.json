@@ -7,6 +7,8 @@
     "dev": "nodemon src/index.ts",
     "build": "tsc",
     "start": "ts-node src/index.ts",
+    "render:build": "node scripts/prepare-prisma.js generate && npm run build",
+    "render:start": "node scripts/prepare-prisma.js push && node dist/src/index.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "prisma:seed": "ts-node prisma/seed.ts",

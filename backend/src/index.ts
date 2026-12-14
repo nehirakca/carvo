@@ -24,6 +24,8 @@ import {
   archiveRouter,
 } from './routes/dev2_stubs.routes';
 import prisma from './prisma';
+import { bootstrapCloudDatabaseIfEmpty } from './utils/cloudBootstrap';
+import { isSupabaseStorageEnabled } from './utils/supabaseStorage';
 
 dotenv.config();
 
@@ -75,13 +77,28 @@ app.get('/', (req, res) => {
   });
 });
 
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'UP',
-    database: 'CONNECTED',
-    version: '2.0.0',
-    uptime: process.uptime(),
-  });
+app.get('/api/health', async (req, res) => {
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  const dbProvider = dbUrl.startsWith('postgres') ? 'postgresql' : 'sqlite';
+  try {
+    const [users, vehicles] = await Promise.all([prisma.user.count(), prisma.vehicle.count()]);
+    res.json({
+      status: 'UP',
+      database: 'CONNECTED',
+      database_provider: dbProvider,
+      storage: isSupabaseStorageEnabled() ? 'SUPABASE_STORAGE' : 'LOCAL_UPLOADS',
+      counts: { users, vehicles },
+      version: '2.0.0',
+      uptime: process.uptime(),
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'DEGRADED',
+      database: 'ERROR',
+      database_provider: dbProvider,
+      error: err?.message || 'DB error',
+    });
+  }
 });
 
 // Geliştirici 1 (Paket A) Rotaları
@@ -129,7 +146,9 @@ const server = app.listen(PORT, () => {
   console.log(`🚗 Carvo v2.0 REST API Sunucusu Aktif!`);
   console.log(`📍 Port: http://localhost:${PORT}`);
   console.log(`📱 Android Emülatör: http://10.0.2.2:${PORT}`);
+  console.log(`☁️  Depolama: ${isSupabaseStorageEnabled() ? 'Supabase Storage' : 'Yerel /uploads'}`);
   console.log(`=======================================================`);
+  bootstrapCloudDatabaseIfEmpty().catch(() => {});
 });
 
 // Graceful Shutdown

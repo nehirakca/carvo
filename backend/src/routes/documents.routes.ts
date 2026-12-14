@@ -1,35 +1,17 @@
 import { Router, Response } from 'express';
-import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import { deletePublicAsset, uploadPublicAsset } from '../utils/supabaseStorage';
 
 /**
  * Dijital Evrak Merkezi & Evrak Yükleme Rotaları — /api/documents/*
- * Desteklenen türler: RUHSAT, EKSPERTIZ, VEKALETNAME, NOTER_DEVIR, SIGORTA, KASKO, SOZLESME, DIGER
- * Dosya yükleme: Base64 JSON (PDF / JPG / PNG / WEBP — 18 MB'a kadar) -> /uploads/documents/
+ * Saf Prisma ORM (SQLite & Supabase PostgreSQL uyumlu) + Supabase Storage (kalıcı dosya depolama).
  */
 const router = Router();
 router.use(authenticateToken);
-
-interface VehicleDocumentRow {
-  id: string;
-  title: string;
-  doc_type: string;
-  file_url: string;
-  file_name: string;
-  mime_type: string;
-  file_size_bytes: number | null;
-  expiry_date: string | null;
-  notes: string | null;
-  vehicle_id: string | null;
-  contract_id: string | null;
-  uploaded_by_id: string | null;
-  is_customer_visible: number | boolean;
-  created_at: string;
-}
 
 const ALLOWED_DOC_TYPES = [
   'RUHSAT',
@@ -41,27 +23,6 @@ const ALLOWED_DOC_TYPES = [
   'SOZLESME',
   'DIGER',
 ];
-
-async function ensureDocumentsTable(): Promise<void> {
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS vehicle_documents (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      doc_type TEXT NOT NULL,
-      file_url TEXT NOT NULL,
-      file_name TEXT NOT NULL,
-      mime_type TEXT NOT NULL DEFAULT 'application/pdf',
-      file_size_bytes INTEGER,
-      expiry_date TEXT,
-      notes TEXT,
-      vehicle_id TEXT,
-      contract_id TEXT,
-      uploaded_by_id TEXT,
-      is_customer_visible INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
-    )
-  `);
-}
 
 function extFromMimeOrName(mimeType?: string, fileName?: string): string {
   const mime = (mimeType || '').toLowerCase();
@@ -93,28 +54,16 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     const docType = typeof req.query.doc_type === 'string' ? req.query.doc_type.trim().toUpperCase() : 'ALL';
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLocaleLowerCase('tr-TR') : '';
 
-    await ensureDocumentsTable();
+    const whereClause: any = {};
+    if (vehicleId) whereClause.vehicle_id = vehicleId;
+    if (docType && docType !== 'ALL') whereClause.doc_type = docType;
+    if (role === 'CUSTOMER') whereClause.is_customer_visible = true;
 
-    const conditions: string[] = [];
-    const params: any[] = [];
-    if (vehicleId) {
-      conditions.push('vehicle_id = ?');
-      params.push(vehicleId);
-    }
-    if (docType && docType !== 'ALL') {
-      conditions.push('doc_type = ?');
-      params.push(docType);
-    }
-    if (role === 'CUSTOMER') {
-      conditions.push('is_customer_visible = 1');
-    }
-
-    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const [docsRaw, vehicles, users] = await Promise.all([
-      prisma.$queryRawUnsafe<VehicleDocumentRow[]>(
-        `SELECT * FROM vehicle_documents ${whereSql} ORDER BY created_at DESC`,
-        ...params
-      ),
+      prisma.vehicleDocument.findMany({
+        where: whereClause,
+        orderBy: { created_at: 'desc' },
+      }),
       prisma.vehicle.findMany({
         where: role === 'CONSULTANT' ? { consultant_id: userId } : {},
         select: { id: true, plate: true, brand: true, series_model: true, consultant_id: true },
@@ -200,8 +149,6 @@ router.post('/upload', async (req: AuthenticatedRequest, res: Response) => {
       return sendError(res, 'Evrak yükleme yetkiniz yok.', 403);
     }
 
-    await ensureDocumentsTable();
-
     const {
       title,
       doc_type,
@@ -237,14 +184,7 @@ router.post('/upload', async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const ext = extFromMimeOrName(mime_type, file_name);
-    const docsDir = path.join(process.cwd(), 'uploads', 'documents');
-    if (!fs.existsSync(docsDir)) {
-      fs.mkdirSync(docsDir, { recursive: true });
-    }
-
     const uniqueName = `doc_${normalizedType.toLowerCase()}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
-    fs.writeFileSync(path.join(docsDir, uniqueName), buffer);
-
     const safeMime =
       mime_type ||
       (ext === '.pdf'
@@ -255,48 +195,40 @@ router.post('/upload', async (req: AuthenticatedRequest, res: Response) => {
         ? 'image/webp'
         : 'image/jpeg');
 
+    const storedUrl = await uploadPublicAsset({
+      folder: 'documents',
+      fileName: uniqueName,
+      buffer,
+      contentType: safeMime,
+      localSubdir: 'documents',
+    });
+
     const visibleToCustomer =
       typeof is_customer_visible === 'boolean' ? is_customer_visible : normalizedType === 'EKSPERTIZ';
 
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
     const safeExpiry =
       typeof expiry_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(expiry_date.trim())
         ? expiry_date.trim()
         : null;
 
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO vehicle_documents (
-        id, title, doc_type, file_url, file_name, mime_type, file_size_bytes,
-        expiry_date, notes, vehicle_id, contract_id, uploaded_by_id, is_customer_visible, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      String(title).trim(),
-      normalizedType,
-      `/uploads/documents/${uniqueName}`,
-      file_name ? String(file_name).trim() : uniqueName,
-      safeMime,
-      buffer.length,
-      safeExpiry,
-      notes ? String(notes).trim() : null,
-      vehicle_id ? String(vehicle_id) : null,
-      contract_id ? String(contract_id) : null,
-      userId,
-      visibleToCustomer ? 1 : 0,
-      createdAt
-    );
+    const created = await prisma.vehicleDocument.create({
+      data: {
+        title: String(title).trim(),
+        doc_type: normalizedType,
+        file_url: storedUrl,
+        file_name: file_name ? String(file_name).trim() : uniqueName,
+        mime_type: safeMime,
+        file_size_bytes: buffer.length,
+        expiry_date: safeExpiry,
+        notes: notes ? String(notes).trim() : null,
+        vehicle_id: vehicle_id ? String(vehicle_id) : null,
+        contract_id: contract_id ? String(contract_id) : null,
+        uploaded_by_id: userId,
+        is_customer_visible: visibleToCustomer,
+      },
+    });
 
-    const rows = await prisma.$queryRawUnsafe<VehicleDocumentRow[]>(
-      `SELECT * FROM vehicle_documents WHERE id = ? LIMIT 1`,
-      id
-    );
-    const created = rows[0];
-    return sendSuccess(
-      res,
-      { ...created, is_customer_visible: Boolean(created.is_customer_visible) },
-      'Evrak başarıyla yüklendi',
-      201
-    );
+    return sendSuccess(res, created, 'Evrak başarıyla yüklendi', 201);
   } catch (error: any) {
     console.error('Upload document error:', error);
     return sendError(res, 'Evrak yüklenemedi: ' + error.message, 500);
@@ -310,30 +242,17 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     const role = (req.user?.role || '').toUpperCase();
     const { id } = req.params;
 
-    await ensureDocumentsTable();
-    const rows = await prisma.$queryRawUnsafe<VehicleDocumentRow[]>(
-      `SELECT * FROM vehicle_documents WHERE id = ? LIMIT 1`,
-      id
-    );
-    if (!rows || rows.length === 0) {
+    const existing = await prisma.vehicleDocument.findUnique({ where: { id } });
+    if (!existing) {
       return sendError(res, 'Evrak bulunamadı.', 404);
     }
-    const existing = rows[0];
 
     if (role !== 'ADMIN' && existing.uploaded_by_id !== userId) {
       return sendError(res, 'Bu evrağı silme yetkiniz yok.', 403);
     }
 
-    await prisma.$executeRawUnsafe(`DELETE FROM vehicle_documents WHERE id = ?`, id);
-
-    try {
-      if (existing.file_url.startsWith('/uploads/documents/')) {
-        const diskPath = path.join(process.cwd(), existing.file_url.replace(/^\//, ''));
-        if (fs.existsSync(diskPath)) {
-          fs.unlinkSync(diskPath);
-        }
-      }
-    } catch (_) {}
+    await prisma.vehicleDocument.delete({ where: { id } });
+    await deletePublicAsset(existing.file_url);
 
     return sendSuccess(res, { id }, 'Evrak silindi');
   } catch (error: any) {

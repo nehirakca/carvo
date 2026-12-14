@@ -8,6 +8,7 @@ import { optionalAuth, authenticateToken, requireRoles, AuthenticatedRequest } f
 import { enrichVehicleForRole, computeAdminKpi, closeVehicleSaleRecord } from '../utils/portfolioHelpers';
 import { notifyFavoritedUsersOnPriceDrop } from '../utils/priceDropNotifier';
 import { notifyMatchingSavedSearches } from '../utils/savedSearchMatcher';
+import { uploadPublicAsset } from '../utils/supabaseStorage';
 
 const router = Router();
 
@@ -135,16 +136,16 @@ router.post('/upload-photo', optionalAuth, async (req: AuthenticatedRequest, res
     const cleanBase64 = image_base64.replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
 
-    const uploadsDir = path.join(process.cwd(), 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
     const ext = filename?.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
     const fileName = `carvo_${crypto.randomUUID()}.${ext}`;
-    fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+    const publicUrl = await uploadPublicAsset({
+      folder: 'photos',
+      fileName,
+      buffer,
+      contentType: ext === 'png' ? 'image/png' : 'image/jpeg',
+    });
 
-    return sendSuccess(res, { url: `/uploads/${fileName}` }, 'Fotoğraf sunucuya yüklendi', 201);
+    return sendSuccess(res, { url: publicUrl }, 'Fotoğraf sunucuya yüklendi', 201);
   } catch (error: any) {
     console.error('Photo upload error:', error);
     return sendError(res, 'Fotoğraf yüklenemedi: ' + error.message, 500);

@@ -2,14 +2,11 @@ import { Router, Response } from 'express';
 import prisma from '../prisma';
 import { authenticateToken, optionalAuth, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
-import crypto from 'crypto';
 import { enrichVehicleForRole } from '../utils/portfolioHelpers';
 import { streamArchivePdf } from '../utils/archiveExporter';
 import { computeLiveMarketAnalytics } from '../utils/liveAnalytics';
 import {
   ShowroomFilterCriteria,
-  SavedSearchRow,
-  ensureSavedSearchesTable,
   serializeSavedSearch,
   vehicleMatchesCriteria,
 } from '../utils/savedSearchMatcher';
@@ -598,22 +595,9 @@ router.get('/analytics/market', optionalAuth, async (req: AuthenticatedRequest, 
 router.get('/vehicles/:id/tours', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS vehicle_tours_360 (
-        vehicle_id TEXT PRIMARY KEY,
-        exterior_video_url TEXT,
-        interior_video_url TEXT,
-        created_at TEXT NOT NULL
-      )
-    `);
-    const rows = await prisma.$queryRawUnsafe<
-      Array<{ vehicle_id: string; exterior_video_url: string | null; interior_video_url: string | null }>
-    >(
-      `SELECT vehicle_id, exterior_video_url, interior_video_url
-       FROM vehicle_tours_360 WHERE vehicle_id = ? LIMIT 1`,
-      id
-    );
-    const row = rows?.[0];
+    const row = await prisma.vehicleTour360.findUnique({
+      where: { vehicle_id: id },
+    });
     return sendSuccess(
       res,
       {
@@ -702,19 +686,18 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
 router.get('/saved-searches', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
-    await ensureSavedSearchesTable();
 
     const [searchesRaw, activeVehicles] = await Promise.all([
-      prisma.$queryRawUnsafe<SavedSearchRow[]>(
-        `SELECT * FROM saved_searches WHERE user_id = ? ORDER BY created_at DESC`,
-        userId
-      ),
+      prisma.savedSearch.findMany({
+        where: { user_id: userId },
+        orderBy: { created_at: 'desc' },
+      }),
       prisma.vehicle.findMany({
         where: { status: 'ACTIVE' },
       }),
     ]);
 
-    const enriched = (searchesRaw || []).map((raw) => {
+    const enriched = searchesRaw.map((raw) => {
       const s = serializeSavedSearch(raw);
       return {
         ...s,
@@ -738,57 +721,29 @@ router.post('/saved-searches', authenticateToken, async (req: AuthenticatedReque
       return sendError(res, 'Kayıtlı arama için bir isim girin.', 400);
     }
 
-    await ensureSavedSearchesTable();
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    const qVal = body.q ? String(body.q).trim() : null;
-    const categoryVal = body.category ? String(body.category) : 'ALL';
-    const brandVal = body.brand ? String(body.brand) : 'ALL';
-    const minPrice = parseOptionalNumber(body.min_price);
-    const maxPrice = parseOptionalNumber(body.max_price);
-    const minYear = parseOptionalInt(body.min_year);
-    const maxYear = parseOptionalInt(body.max_year);
-    const minKm = parseOptionalInt(body.min_km);
-    const maxKm = parseOptionalInt(body.max_km);
-    const fuelTypeVal = body.fuel_type ? String(body.fuel_type) : 'ALL';
-    const transmissionVal = body.transmission ? String(body.transmission) : 'ALL';
-    const damageStatusVal = body.damage_status ? String(body.damage_status) : 'ALL';
-    const tradeInOnly = body.trade_in_only ? 1 : 0;
-    const cityVal = body.city ? String(body.city) : 'ALL';
-    const notifyEnabled = body.notify_enabled !== undefined ? (body.notify_enabled ? 1 : 0) : 1;
+    const created = await prisma.savedSearch.create({
+      data: {
+        user_id: userId,
+        title,
+        q: body.q ? String(body.q).trim() : null,
+        category: body.category ? String(body.category) : 'ALL',
+        brand: body.brand ? String(body.brand) : 'ALL',
+        min_price: parseOptionalNumber(body.min_price),
+        max_price: parseOptionalNumber(body.max_price),
+        min_year: parseOptionalInt(body.min_year),
+        max_year: parseOptionalInt(body.max_year),
+        min_km: parseOptionalInt(body.min_km),
+        max_km: parseOptionalInt(body.max_km),
+        fuel_type: body.fuel_type ? String(body.fuel_type) : 'ALL',
+        transmission: body.transmission ? String(body.transmission) : 'ALL',
+        damage_status: body.damage_status ? String(body.damage_status) : 'ALL',
+        trade_in_only: Boolean(body.trade_in_only),
+        city: body.city ? String(body.city) : 'ALL',
+        notify_enabled: body.notify_enabled !== undefined ? Boolean(body.notify_enabled) : true,
+      },
+    });
 
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO saved_searches (
-        id, user_id, title, q, category, brand,
-        min_price, max_price, min_year, max_year, min_km, max_km,
-        fuel_type, transmission, damage_status, trade_in_only, city, notify_enabled, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      userId,
-      title,
-      qVal,
-      categoryVal,
-      brandVal,
-      minPrice,
-      maxPrice,
-      minYear,
-      maxYear,
-      minKm,
-      maxKm,
-      fuelTypeVal,
-      transmissionVal,
-      damageStatusVal,
-      tradeInOnly,
-      cityVal,
-      notifyEnabled,
-      createdAt
-    );
-
-    const rows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
-      `SELECT * FROM saved_searches WHERE id = ? LIMIT 1`,
-      id
-    );
-    const serialized = serializeSavedSearch(rows[0]);
+    const serialized = serializeSavedSearch(created);
     const activeVehicles = await prisma.vehicle.findMany({ where: { status: 'ACTIVE' } });
     const matchingCount = activeVehicles.filter((v) => vehicleMatchesCriteria(v, serialized)).length;
 
@@ -808,34 +763,21 @@ router.patch('/saved-searches/:id', authenticateToken, async (req: Authenticated
   try {
     const userId = req.user!.id;
     const { id } = req.params;
-    await ensureSavedSearchesTable();
 
-    const rows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
-      `SELECT * FROM saved_searches WHERE id = ? AND user_id = ? LIMIT 1`,
-      id,
-      userId
-    );
-    if (!rows || rows.length === 0) {
+    const existing = await prisma.savedSearch.findUnique({ where: { id } });
+    if (!existing || existing.user_id !== userId) {
       return sendError(res, 'Kayıtlı arama bulunamadı.', 404);
     }
 
-    const existing = rows[0];
     const { title, notify_enabled } = req.body || {};
-    const nextTitle = title ? String(title).trim() : existing.title;
-    const nextNotify = notify_enabled !== undefined ? (notify_enabled ? 1 : 0) : Number(existing.notify_enabled);
-
-    await prisma.$executeRawUnsafe(
-      `UPDATE saved_searches SET title = ?, notify_enabled = ? WHERE id = ?`,
-      nextTitle,
-      nextNotify,
-      id
-    );
-
-    const updatedRows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
-      `SELECT * FROM saved_searches WHERE id = ? LIMIT 1`,
-      id
-    );
-    return sendSuccess(res, serializeSavedSearch(updatedRows[0]), 'Kayıtlı arama güncellendi');
+    const updated = await prisma.savedSearch.update({
+      where: { id },
+      data: {
+        ...(title && { title: String(title).trim() }),
+        ...(notify_enabled !== undefined && { notify_enabled: Boolean(notify_enabled) }),
+      },
+    });
+    return sendSuccess(res, serializeSavedSearch(updated), 'Kayıtlı arama güncellendi');
   } catch (error: any) {
     return sendError(res, 'Kayıtlı arama güncellenemedi: ' + error.message, 500);
   }
@@ -845,17 +787,12 @@ router.delete('/saved-searches/:id', authenticateToken, async (req: Authenticate
   try {
     const userId = req.user!.id;
     const { id } = req.params;
-    await ensureSavedSearchesTable();
 
-    const rows = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
-      `SELECT id FROM saved_searches WHERE id = ? AND user_id = ? LIMIT 1`,
-      id,
-      userId
-    );
-    if (!rows || rows.length === 0) {
+    const existing = await prisma.savedSearch.findUnique({ where: { id } });
+    if (!existing || existing.user_id !== userId) {
       return sendError(res, 'Kayıtlı arama bulunamadı.', 404);
     }
-    await prisma.$executeRawUnsafe(`DELETE FROM saved_searches WHERE id = ?`, id);
+    await prisma.savedSearch.delete({ where: { id } });
     return sendSuccess(res, { id }, 'Kayıtlı arama silindi');
   } catch (error: any) {
     return sendError(res, 'Kayıtlı arama silinemedi: ' + error.message, 500);

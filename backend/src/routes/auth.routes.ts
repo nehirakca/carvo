@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import prisma from '../prisma';
 import { sendSuccess, sendError } from '../utils/response';
 import { authenticateToken, generateToken, requireRoles, AuthenticatedRequest } from '../middleware/auth';
+import { uploadPublicAsset } from '../utils/supabaseStorage';
 
 const router = Router();
 
@@ -311,13 +312,13 @@ router.patch('/profile', authenticateToken, async (req: AuthenticatedRequest, re
       const rawB64 = avatar_base64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
       const buffer = Buffer.from(rawB64, 'base64');
       if (buffer.length > 0) {
-        const uploadsDir = path.join(process.cwd(), 'uploads');
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
         const fileName = `avatar_${userId.slice(0, 8)}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.jpg`;
-        fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
-        updateData.avatar_url = `/uploads/${fileName}`;
+        updateData.avatar_url = await uploadPublicAsset({
+          folder: 'avatars',
+          fileName,
+          buffer,
+          contentType: 'image/jpeg',
+        });
       }
     }
 

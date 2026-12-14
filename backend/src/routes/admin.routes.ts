@@ -17,6 +17,7 @@ import {
   exportAdminCustomersExcel,
 } from '../utils/archiveExport';
 import { notifyMatchingSavedSearches } from '../utils/savedSearchMatcher';
+import { uploadPublicAsset } from '../utils/supabaseStorage';
 
 /**
  * İşletme Sahibi (ADMIN) Modülü Rotaları — /api/admin/*
@@ -74,17 +75,15 @@ router.post('/upload-photo', async (req: AuthenticatedRequest, res: Response) =>
       return sendError(res, 'Boş fotoğraf verisi.', 400);
     }
 
-    const uploadsDir = path.join(process.cwd(), 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
     const uniqueId = crypto.randomBytes(6).toString('hex');
     const filename = `carvo_admin_${Date.now()}_${uniqueId}.jpg`;
-    const filePath = path.join(uploadsDir, filename);
-    fs.writeFileSync(filePath, buffer);
+    const publicUrl = await uploadPublicAsset({
+      folder: 'photos',
+      fileName: filename,
+      buffer,
+      contentType: 'image/jpeg',
+    });
 
-    const publicUrl = `/uploads/${filename}`;
     return sendSuccess(res, { url: publicUrl, filename }, 'Fotoğraf başarıyla yüklendi', 201);
   } catch (err: any) {
     return sendError(res, err.message || 'Fotoğraf yüklenemedi', 500);

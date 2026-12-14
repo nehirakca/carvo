@@ -1,80 +1,14 @@
 import { Router, Response } from 'express';
-import crypto from 'crypto';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 
 /**
  * Görev ve Otomatik Gecikme Hatırlatıcıları Rotaları — /api/tasks/*
- * Erişim: ADMIN (tüm galeri görevleri + gecikmeleri) ve CONSULTANT (kendi görevleri + portföy gecikmeleri)
+ * SQLite & PostgreSQL (Supabase) ile %100 uyumlu saf Prisma ORM sorguları.
  */
 const router = Router();
 router.use(authenticateToken);
-
-interface OperationTaskRow {
-  id: string;
-  title: string;
-  description: string | null;
-  category: string;
-  priority: string;
-  status: string;
-  due_date: string;
-  assigned_to_id: string | null;
-  created_by_id: string | null;
-  vehicle_id: string | null;
-  customer_id: string | null;
-  completed_at: string | null;
-  created_at: string;
-}
-
-interface VehicleDocumentMiniRow {
-  id: string;
-  title: string;
-  expiry_date: string | null;
-  vehicle_id: string | null;
-  uploaded_by_id: string | null;
-}
-
-async function ensureOperationTasksTable(): Promise<void> {
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS operation_tasks (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      description TEXT,
-      category TEXT NOT NULL DEFAULT 'GENERAL',
-      priority TEXT NOT NULL DEFAULT 'MEDIUM',
-      status TEXT NOT NULL DEFAULT 'PENDING',
-      due_date TEXT NOT NULL,
-      assigned_to_id TEXT,
-      created_by_id TEXT,
-      vehicle_id TEXT,
-      customer_id TEXT,
-      completed_at TEXT,
-      created_at TEXT NOT NULL
-    )
-  `);
-}
-
-async function ensureDocumentsTableMini(): Promise<void> {
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS vehicle_documents (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      doc_type TEXT NOT NULL,
-      file_url TEXT NOT NULL,
-      file_name TEXT NOT NULL,
-      mime_type TEXT NOT NULL DEFAULT 'application/pdf',
-      file_size_bytes INTEGER,
-      expiry_date TEXT,
-      notes TEXT,
-      vehicle_id TEXT,
-      contract_id TEXT,
-      uploaded_by_id TEXT,
-      is_customer_visible INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
-    )
-  `);
-}
 
 function getTodayIso(): string {
   const now = new Date();
@@ -107,23 +41,21 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
       return sendError(res, 'Bu modüle yalnızca İşletme Sahibi veya Danışman erişebilir.', 403);
     }
 
-    await ensureOperationTasksTable();
-    await ensureDocumentsTableMini();
-
     const isAdmin = role === 'ADMIN';
     const todayIso = getTodayIso();
     const now = new Date();
 
+    const taskWhere: any = isAdmin
+      ? {}
+      : {
+          OR: [{ assigned_to_id: userId }, { created_by_id: userId }],
+        };
+
     const [tasksRaw, vehicles, customers, appointments, documents, staffUsers] = await Promise.all([
-      isAdmin
-        ? prisma.$queryRawUnsafe<OperationTaskRow[]>(
-            `SELECT * FROM operation_tasks ORDER BY CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC`
-          )
-        : prisma.$queryRawUnsafe<OperationTaskRow[]>(
-            `SELECT * FROM operation_tasks WHERE assigned_to_id = ? OR created_by_id = ? ORDER BY CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC`,
-            userId,
-            userId
-          ),
+      prisma.operationTask.findMany({
+        where: taskWhere,
+        orderBy: [{ due_date: 'asc' }, { created_at: 'desc' }],
+      }),
       prisma.vehicle.findMany({
         where: isAdmin ? {} : { consultant_id: userId },
         select: {
@@ -157,9 +89,18 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
           vehicle: { select: { brand: true, series_model: true, plate: true } },
         },
       }),
-      prisma.$queryRawUnsafe<VehicleDocumentMiniRow[]>(
-        `SELECT id, title, expiry_date, vehicle_id, uploaded_by_id FROM vehicle_documents WHERE expiry_date IS NOT NULL AND expiry_date != ''`
-      ),
+      prisma.vehicleDocument.findMany({
+        where: {
+          expiry_date: { not: null },
+        },
+        select: {
+          id: true,
+          title: true,
+          expiry_date: true,
+          vehicle_id: true,
+          uploaded_by_id: true,
+        },
+      }),
       prisma.user.findMany({
         where: { role: { in: ['ADMIN', 'CONSULTANT'] }, is_active: true },
         select: { id: true, full_name: true, role: true },
@@ -171,7 +112,14 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     const vehicleMap = new Map(vehicles.map((v) => [v.id, v]));
     const customerMap = new Map(customers.map((c) => [c.id, c]));
 
-    const enrichedTasks = (tasksRaw || []).map((t) => {
+    const sortedTasks = [...tasksRaw].sort((a, b) => {
+      const aDone = a.status === 'COMPLETED' ? 1 : 0;
+      const bDone = b.status === 'COMPLETED' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return a.due_date.localeCompare(b.due_date);
+    });
+
+    const enrichedTasks = sortedTasks.map((t) => {
       const dueDiff = daysUntilIso(t.due_date);
       const isOverdue = t.status !== 'COMPLETED' && dueDiff !== null && dueDiff < 0;
       const v = t.vehicle_id ? vehicleMap.get(t.vehicle_id) : null;
@@ -291,6 +239,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
 
     const allowedVehicleIds = new Set(vehicles.map((v) => v.id));
     for (const doc of documents || []) {
+      if (!doc.expiry_date) continue;
       if (!isAdmin && doc.vehicle_id && !allowedVehicleIds.has(doc.vehicle_id) && doc.uploaded_by_id !== userId) {
         continue;
       }
@@ -356,8 +305,6 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
       return sendError(res, 'Görev oluşturma yetkiniz yok.', 403);
     }
 
-    await ensureOperationTasksTable();
-
     const { title, description, category, priority, due_date, assigned_to_id, vehicle_id, customer_id } =
       req.body || {};
 
@@ -371,30 +318,23 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
         : getTodayIso();
 
     const assigneeId = role === 'ADMIN' && assigned_to_id ? String(assigned_to_id) : userId;
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    const normCategory = (category || 'GENERAL').toString().toUpperCase();
-    const normPriority = ['LOW', 'MEDIUM', 'HIGH'].includes(String(priority || '').toUpperCase())
-      ? String(priority).toUpperCase()
-      : 'MEDIUM';
 
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO operation_tasks (
-        id, title, description, category, priority, status, due_date,
-        assigned_to_id, created_by_id, vehicle_id, customer_id, completed_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, NULL, ?)`,
-      id,
-      String(title).trim(),
-      description ? String(description).trim() : null,
-      normCategory,
-      normPriority,
-      dueDateStr,
-      assigneeId,
-      userId,
-      vehicle_id ? String(vehicle_id) : null,
-      customer_id ? String(customer_id) : null,
-      createdAt
-    );
+    const created = await prisma.operationTask.create({
+      data: {
+        title: String(title).trim(),
+        description: description ? String(description).trim() : null,
+        category: (category || 'GENERAL').toString().toUpperCase(),
+        priority: ['LOW', 'MEDIUM', 'HIGH'].includes(String(priority || '').toUpperCase())
+          ? String(priority).toUpperCase()
+          : 'MEDIUM',
+        status: 'PENDING',
+        due_date: dueDateStr,
+        assigned_to_id: assigneeId,
+        created_by_id: userId,
+        vehicle_id: vehicle_id ? String(vehicle_id) : null,
+        customer_id: customer_id ? String(customer_id) : null,
+      },
+    });
 
     if (assigneeId && assigneeId !== userId) {
       await prisma.notification
@@ -403,20 +343,16 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
             target_role: 'CONSULTANT',
             user_id: assigneeId,
             title: 'Yeni Operasyon Görevi Atandı',
-            message: `"${String(title).trim()}" görevi size atandı. Son tarih: ${dueDateStr}`,
+            message: `"${created.title}" görevi size atandı. Son tarih: ${created.due_date}`,
             category: 'INFO',
             target_route: 'tasks_reminders',
-            related_id: id,
+            related_id: created.id,
           },
         })
         .catch(() => {});
     }
 
-    const rows = await prisma.$queryRawUnsafe<OperationTaskRow[]>(
-      `SELECT * FROM operation_tasks WHERE id = ? LIMIT 1`,
-      id
-    );
-    return sendSuccess(res, rows[0], 'Görev başarıyla oluşturuldu', 201);
+    return sendSuccess(res, created, 'Görev başarıyla oluşturuldu', 201);
   } catch (error: any) {
     console.error('Create task error:', error);
     return sendError(res, 'Görev oluşturulamadı: ' + error.message, 500);
@@ -430,15 +366,10 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     const role = (req.user?.role || '').toUpperCase();
     const { id } = req.params;
 
-    await ensureOperationTasksTable();
-    const rows = await prisma.$queryRawUnsafe<OperationTaskRow[]>(
-      `SELECT * FROM operation_tasks WHERE id = ? LIMIT 1`,
-      id
-    );
-    if (!rows || rows.length === 0) {
+    const existing = await prisma.operationTask.findUnique({ where: { id } });
+    if (!existing) {
       return sendError(res, 'Görev bulunamadı.', 404);
     }
-    const existing = rows[0];
 
     if (role !== 'ADMIN' && existing.assigned_to_id !== userId && existing.created_by_id !== userId) {
       return sendError(res, 'Bu görevi güncelleme yetkiniz yok.', 403);
@@ -446,28 +377,20 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 
     const { status, title, description, priority, due_date } = req.body || {};
     const nextStatus = status ? String(status).toUpperCase() : existing.status;
-    const nextTitle = title ? String(title).trim() : existing.title;
-    const nextDesc = description !== undefined ? (description ? String(description).trim() : null) : existing.description;
-    const nextPriority = priority ? String(priority).toUpperCase() : existing.priority;
-    const nextDue = due_date ? String(due_date).trim() : existing.due_date;
-    const completedAt = nextStatus === 'COMPLETED' ? new Date().toISOString() : null;
 
-    await prisma.$executeRawUnsafe(
-      `UPDATE operation_tasks SET title = ?, description = ?, priority = ?, due_date = ?, status = ?, completed_at = ? WHERE id = ?`,
-      nextTitle,
-      nextDesc,
-      nextPriority,
-      nextDue,
-      nextStatus,
-      completedAt,
-      id
-    );
+    const updated = await prisma.operationTask.update({
+      where: { id },
+      data: {
+        ...(title && { title: String(title).trim() }),
+        ...(description !== undefined && { description: description ? String(description).trim() : null }),
+        ...(priority && { priority: String(priority).toUpperCase() }),
+        ...(due_date && { due_date: String(due_date).trim() }),
+        status: nextStatus,
+        completed_at: nextStatus === 'COMPLETED' ? new Date() : null,
+      },
+    });
 
-    const updatedRows = await prisma.$queryRawUnsafe<OperationTaskRow[]>(
-      `SELECT * FROM operation_tasks WHERE id = ? LIMIT 1`,
-      id
-    );
-    return sendSuccess(res, updatedRows[0], 'Görev güncellendi');
+    return sendSuccess(res, updated, 'Görev güncellendi');
   } catch (error: any) {
     console.error('Update task error:', error);
     return sendError(res, 'Görev güncellenemedi: ' + error.message, 500);
@@ -481,21 +404,16 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     const role = (req.user?.role || '').toUpperCase();
     const { id } = req.params;
 
-    await ensureOperationTasksTable();
-    const rows = await prisma.$queryRawUnsafe<OperationTaskRow[]>(
-      `SELECT * FROM operation_tasks WHERE id = ? LIMIT 1`,
-      id
-    );
-    if (!rows || rows.length === 0) {
+    const existing = await prisma.operationTask.findUnique({ where: { id } });
+    if (!existing) {
       return sendError(res, 'Görev bulunamadı.', 404);
     }
-    const existing = rows[0];
 
     if (role !== 'ADMIN' && existing.created_by_id !== userId && existing.assigned_to_id !== userId) {
       return sendError(res, 'Bu görevi silme yetkiniz yok.', 403);
     }
 
-    await prisma.$executeRawUnsafe(`DELETE FROM operation_tasks WHERE id = ?`, id);
+    await prisma.operationTask.delete({ where: { id } });
     return sendSuccess(res, { id }, 'Görev silindi');
   } catch (error: any) {
     console.error('Delete task error:', error);

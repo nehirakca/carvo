@@ -17,54 +17,6 @@ export interface ShowroomFilterCriteria {
   city?: string | null;
 }
 
-export interface SavedSearchRow {
-  id: string;
-  user_id: string;
-  title: string;
-  q: string | null;
-  category: string | null;
-  brand: string | null;
-  min_price: number | null;
-  max_price: number | null;
-  min_year: number | null;
-  max_year: number | null;
-  min_km: number | null;
-  max_km: number | null;
-  fuel_type: string | null;
-  transmission: string | null;
-  damage_status: string | null;
-  trade_in_only: number | boolean;
-  city: string | null;
-  notify_enabled: number | boolean;
-  created_at: string;
-}
-
-export async function ensureSavedSearchesTable(): Promise<void> {
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS saved_searches (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      title TEXT NOT NULL,
-      q TEXT,
-      category TEXT DEFAULT 'ALL',
-      brand TEXT DEFAULT 'ALL',
-      min_price REAL,
-      max_price REAL,
-      min_year INTEGER,
-      max_year INTEGER,
-      min_km INTEGER,
-      max_km INTEGER,
-      fuel_type TEXT DEFAULT 'ALL',
-      transmission TEXT DEFAULT 'ALL',
-      damage_status TEXT DEFAULT 'ALL',
-      trade_in_only INTEGER NOT NULL DEFAULT 0,
-      city TEXT DEFAULT 'ALL',
-      notify_enabled INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    )
-  `);
-}
-
 function normalizeTr(value: unknown): string {
   return String(value ?? '')
     .trim()
@@ -235,7 +187,7 @@ export function vehicleMatchesCriteria(vehicle: any, criteria: ShowroomFilterCri
   return true;
 }
 
-export function serializeSavedSearch(row: SavedSearchRow) {
+export function serializeSavedSearch(row: any) {
   return {
     id: row.id,
     user_id: row.user_id,
@@ -255,22 +207,21 @@ export function serializeSavedSearch(row: SavedSearchRow) {
     trade_in_only: Boolean(row.trade_in_only),
     city: row.city || 'ALL',
     notify_enabled: Boolean(row.notify_enabled),
-    created_at: row.created_at,
+    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at || ''),
   };
 }
 
 /**
  * Yeni bir araç ACTIVE durumuna geçtiğinde kayıtlı araması eşleşen müşterilere
- * otomatik uygulama içi bildirim gönderir.
+ * otomatik uygulama içi bildirim gönderir (SQLite & PostgreSQL uyumlu Prisma ORM).
  */
 export async function notifyMatchingSavedSearches(vehicle: any): Promise<number> {
   try {
     if (!vehicle || vehicle.status !== 'ACTIVE') return 0;
 
-    await ensureSavedSearchesTable();
-    const savedSearches = await prisma.$queryRawUnsafe<SavedSearchRow[]>(
-      `SELECT * FROM saved_searches WHERE notify_enabled = 1`
-    );
+    const savedSearches = await prisma.savedSearch.findMany({
+      where: { notify_enabled: true },
+    });
 
     if (!savedSearches || savedSearches.length === 0) return 0;
 

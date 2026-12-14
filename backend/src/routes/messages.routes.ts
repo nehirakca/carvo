@@ -6,87 +6,57 @@ import { sendSuccess, sendError } from '../utils/response';
 
 /**
  * Uygulama İçi Mesajlaşma Rotaları (Müşteri <-> Satış Danışmanı) — /api/messages/*
- * Dosya Sahibi: Nehir Akca (feat/customer-panel)
- *
- * schema.prisma ile çakışma olmaması için direct_messages tablosu otomatik oluşturulur.
+ * Hem SQLite hem PostgreSQL (Supabase) ile %100 uyumlu saf Prisma ORM sorguları.
  */
 const router = Router();
 
-interface DirectMessageRow {
-  id: string;
-  sender_id: string;
-  receiver_id: string;
-  vehicle_id: string | null;
-  content: string;
-  is_read: number;
-  created_at: string;
-}
+let welcomeSeedChecked = false;
 
-let tableReady = false;
-
-async function ensureMessagesTable(): Promise<void> {
-  if (tableReady) return;
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS direct_messages (
-      id TEXT PRIMARY KEY,
-      sender_id TEXT NOT NULL,
-      receiver_id TEXT NOT NULL,
-      vehicle_id TEXT,
-      content TEXT NOT NULL,
-      is_read INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
-    )
-  `);
-  await prisma.$executeRawUnsafe(`
-    CREATE INDEX IF NOT EXISTS idx_dm_sender_receiver
-    ON direct_messages (sender_id, receiver_id, created_at)
-  `);
-
-  // Tablo boşsa müşteri & satış danışmanı arasında 1 başlangıç karşılama mesajı oluştur
-  const countRows = await prisma.$queryRawUnsafe<Array<{ cnt: number }>>(
-    `SELECT COUNT(*) as cnt FROM direct_messages`
-  );
-  const existingCount = Number(countRows?.[0]?.cnt || 0);
-  if (existingCount === 0) {
-    const [demoConsultant, demoCustomer] = await Promise.all([
-      prisma.user.findFirst({ where: { role: 'CONSULTANT' }, orderBy: { created_at: 'asc' } }),
-      prisma.user.findFirst({ where: { role: 'CUSTOMER' }, orderBy: { created_at: 'asc' } }),
-    ]);
-    if (demoConsultant && demoCustomer) {
-      const nowIso = new Date().toISOString();
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO direct_messages (id, sender_id, receiver_id, vehicle_id, content, is_read, created_at)
-         VALUES (?, ?, ?, NULL, ?, 0, ?)`,
-        crypto.randomUUID(),
-        demoConsultant.id,
-        demoCustomer.id,
-        'Merhaba! Carvo satış danışmanınız olarak beğendiğiniz araçlar, ekspertiz detayları ve test sürüşü hakkında size yardımcı olmaya hazırım.',
-        nowIso
-      );
+async function ensureWelcomeMessageIfEmpty(): Promise<void> {
+  if (welcomeSeedChecked) return;
+  try {
+    const existingCount = await prisma.directMessage.count();
+    if (existingCount === 0) {
+      const [demoConsultant, demoCustomer] = await Promise.all([
+        prisma.user.findFirst({ where: { role: 'CONSULTANT' }, orderBy: { created_at: 'asc' } }),
+        prisma.user.findFirst({ where: { role: 'CUSTOMER' }, orderBy: { created_at: 'asc' } }),
+      ]);
+      if (demoConsultant && demoCustomer) {
+        await prisma.directMessage.create({
+          data: {
+            id: crypto.randomUUID(),
+            sender_id: demoConsultant.id,
+            receiver_id: demoCustomer.id,
+            vehicle_id: null,
+            content:
+              'Merhaba! Carvo satış danışmanınız olarak beğendiğiniz araçlar, ekspertiz detayları ve test sürüşü hakkında size yardımcı olmaya hazırım.',
+            is_read: 0,
+            created_at: new Date().toISOString(),
+          },
+        });
+      }
     }
+    welcomeSeedChecked = true;
+  } catch (err) {
+    console.warn('ensureWelcomeMessageIfEmpty warning:', err);
   }
-
-  tableReady = true;
 }
 
 router.use(authenticateToken);
 
 // 1. GET /api/messages/threads
-// Kullanıcının mevcut sohbet listesi + yeni sohbet başlatabileceği karşı taraf kişileri
 router.get('/threads', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    await ensureMessagesTable();
+    await ensureWelcomeMessageIfEmpty();
     const myId = req.user!.id;
     const myRole = req.user!.role;
 
-    const rows = await prisma.$queryRawUnsafe<DirectMessageRow[]>(
-      `SELECT id, sender_id, receiver_id, vehicle_id, content, is_read, created_at
-       FROM direct_messages
-       WHERE sender_id = ? OR receiver_id = ?
-       ORDER BY created_at DESC`,
-      myId,
-      myId
-    );
+    const rows = await prisma.directMessage.findMany({
+      where: {
+        OR: [{ sender_id: myId }, { receiver_id: myId }],
+      },
+      orderBy: { created_at: 'desc' },
+    });
 
     const threadMap = new Map<
       string,
@@ -143,7 +113,6 @@ router.get('/threads', async (req: AuthenticatedRequest, res: Response) => {
       };
     });
 
-    // Yeni sohbet başlatılabilecek kişiler: Müşteri ise Satış Danışmanları, Danışman/Admin ise Müşteriler
     const targetRoles = myRole === 'CUSTOMER' ? ['CONSULTANT'] : ['CUSTOMER', 'CONSULTANT'];
     const contacts = await prisma.user.findMany({
       where: {
@@ -180,10 +149,9 @@ router.get('/threads', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // 2. GET /api/messages/thread/:peerId
-// Seçilen kişi ile tüm mesaj geçmişini kronolojik döner ve gelenleri okundu işaretler
 router.get('/thread/:peerId', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    await ensureMessagesTable();
+    await ensureWelcomeMessageIfEmpty();
     const myId = req.user!.id;
     const { peerId } = req.params;
 
@@ -195,23 +163,24 @@ router.get('/thread/:peerId', async (req: AuthenticatedRequest, res: Response) =
       return sendError(res, 'Mesajlaşma kişisi bulunamadı.', 404);
     }
 
-    await prisma.$executeRawUnsafe(
-      `UPDATE direct_messages SET is_read = 1
-       WHERE sender_id = ? AND receiver_id = ? AND is_read = 0`,
-      peerId,
-      myId
-    );
+    await prisma.directMessage.updateMany({
+      where: {
+        sender_id: peerId,
+        receiver_id: myId,
+        is_read: 0,
+      },
+      data: { is_read: 1 },
+    });
 
-    const rows = await prisma.$queryRawUnsafe<DirectMessageRow[]>(
-      `SELECT id, sender_id, receiver_id, vehicle_id, content, is_read, created_at
-       FROM direct_messages
-       WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
-       ORDER BY created_at ASC`,
-      myId,
-      peerId,
-      peerId,
-      myId
-    );
+    const rows = await prisma.directMessage.findMany({
+      where: {
+        OR: [
+          { sender_id: myId, receiver_id: peerId },
+          { sender_id: peerId, receiver_id: myId },
+        ],
+      },
+      orderBy: { created_at: 'asc' },
+    });
 
     const messages = rows.map((r) => ({
       id: r.id,
@@ -224,8 +193,7 @@ router.get('/thread/:peerId', async (req: AuthenticatedRequest, res: Response) =
       created_at: r.created_at,
     }));
 
-    const safePeer =
-      req.user?.role === 'CUSTOMER' ? { ...peer, phone: null } : peer;
+    const safePeer = req.user?.role === 'CUSTOMER' ? { ...peer, phone: null } : peer;
 
     return sendSuccess(res, { peer: safePeer, messages }, `${messages.length} mesaj getirildi`);
   } catch (error: any) {
@@ -235,10 +203,9 @@ router.get('/thread/:peerId', async (req: AuthenticatedRequest, res: Response) =
 });
 
 // 3. POST /api/messages/send
-// Yeni mesaj gönderir ve alıcıya bildirim oluşturur
 router.post('/send', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    await ensureMessagesTable();
+    await ensureWelcomeMessageIfEmpty();
     const myId = req.user!.id;
     const receiverId = req.body?.receiver_id ? String(req.body.receiver_id).trim() : '';
     const content = req.body?.content ? String(req.body.content).trim() : '';
@@ -259,18 +226,18 @@ router.post('/send', async (req: AuthenticatedRequest, res: Response) => {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
 
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO direct_messages (id, sender_id, receiver_id, vehicle_id, content, is_read, created_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?)`,
-      id,
-      myId,
-      receiverId,
-      vehicleId,
-      content,
-      createdAt
-    );
+    await prisma.directMessage.create({
+      data: {
+        id,
+        sender_id: myId,
+        receiver_id: receiverId,
+        vehicle_id: vehicleId,
+        content,
+        is_read: 0,
+        created_at: createdAt,
+      },
+    });
 
-    // Alıcıya uygulama içi bildirim bırak
     const senderName = req.user?.full_name || 'Carvo Kullanıcısı';
     await prisma.notification.create({
       data: {
@@ -308,13 +275,15 @@ router.post('/send', async (req: AuthenticatedRequest, res: Response) => {
 // 4. GET /api/messages/unread-count
 router.get('/unread-count', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    await ensureMessagesTable();
+    await ensureWelcomeMessageIfEmpty();
     const myId = req.user!.id;
-    const rows = await prisma.$queryRawUnsafe<Array<{ cnt: number }>>(
-      `SELECT COUNT(*) as cnt FROM direct_messages WHERE receiver_id = ? AND is_read = 0`,
-      myId
-    );
-    return sendSuccess(res, { unread_count: Number(rows?.[0]?.cnt || 0) }, 'Okunmamış mesaj sayısı');
+    const count = await prisma.directMessage.count({
+      where: {
+        receiver_id: myId,
+        is_read: 0,
+      },
+    });
+    return sendSuccess(res, { unread_count: count }, 'Okunmamış mesaj sayısı');
   } catch (error: any) {
     return sendError(res, 'Okunmamış sayısı alınamadı: ' + error.message, 500);
   }
