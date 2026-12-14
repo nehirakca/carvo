@@ -9,7 +9,93 @@ import com.google.gson.annotations.SerializedName
 data class CustomerShowroomResponse(
     @SerializedName("total_active_count") val totalActiveCount: Int = 0,
     @SerializedName("brands") val brands: List<String> = emptyList(),
+    @SerializedName("cities") val cities: List<String> = emptyList(),
+    @SerializedName("fuel_types") val fuelTypes: List<String> = emptyList(),
+    @SerializedName("transmissions") val transmissions: List<String> = emptyList(),
     @SerializedName("vehicles") val vehicles: List<Vehicle> = emptyList()
+)
+
+data class ShowroomFilterState(
+    val q: String = "",
+    val category: String = "ALL",
+    val brand: String = "ALL",
+    val sort: String = "newest",
+    val minPrice: Double? = null,
+    val maxPrice: Double? = null,
+    val minYear: Int? = null,
+    val maxYear: Int? = null,
+    val minKm: Int? = null,
+    val maxKm: Int? = null,
+    val fuelType: String = "ALL",
+    val transmission: String = "ALL",
+    val damageStatus: String = "ALL",
+    val tradeInOnly: Boolean = false,
+    val city: String = "ALL"
+) {
+    fun activeDetailedFilterCount(): Int {
+        var count = 0
+        if (brand != "ALL") count++
+        if (minPrice != null || maxPrice != null) count++
+        if (minYear != null || maxYear != null) count++
+        if (minKm != null || maxKm != null) count++
+        if (fuelType != "ALL") count++
+        if (transmission != "ALL") count++
+        if (damageStatus != "ALL") count++
+        if (tradeInOnly) count++
+        if (city != "ALL") count++
+        return count
+    }
+
+    fun hasAnyFilter(): Boolean {
+        return q.isNotBlank() || category != "ALL" || activeDetailedFilterCount() > 0
+    }
+}
+
+data class SavedSearchItem(
+    @SerializedName("id") val id: String,
+    @SerializedName("user_id") val userId: String = "",
+    @SerializedName("title") val title: String,
+    @SerializedName("q") val q: String? = null,
+    @SerializedName("category") val category: String? = "ALL",
+    @SerializedName("brand") val brand: String? = "ALL",
+    @SerializedName("min_price") val minPrice: Double? = null,
+    @SerializedName("max_price") val maxPrice: Double? = null,
+    @SerializedName("min_year") val minYear: Int? = null,
+    @SerializedName("max_year") val maxYear: Int? = null,
+    @SerializedName("min_km") val minKm: Int? = null,
+    @SerializedName("max_km") val maxKm: Int? = null,
+    @SerializedName("fuel_type") val fuelType: String? = "ALL",
+    @SerializedName("transmission") val transmission: String? = "ALL",
+    @SerializedName("damage_status") val damageStatus: String? = "ALL",
+    @SerializedName("trade_in_only") val tradeInOnly: Boolean = false,
+    @SerializedName("city") val city: String? = "ALL",
+    @SerializedName("notify_enabled") val notifyEnabled: Boolean = true,
+    @SerializedName("matching_count") val matchingCount: Int = 0,
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class CreateSavedSearchRequest(
+    @SerializedName("title") val title: String,
+    @SerializedName("q") val q: String? = null,
+    @SerializedName("category") val category: String = "ALL",
+    @SerializedName("brand") val brand: String = "ALL",
+    @SerializedName("min_price") val minPrice: Double? = null,
+    @SerializedName("max_price") val maxPrice: Double? = null,
+    @SerializedName("min_year") val minYear: Int? = null,
+    @SerializedName("max_year") val maxYear: Int? = null,
+    @SerializedName("min_km") val minKm: Int? = null,
+    @SerializedName("max_km") val maxKm: Int? = null,
+    @SerializedName("fuel_type") val fuelType: String = "ALL",
+    @SerializedName("transmission") val transmission: String = "ALL",
+    @SerializedName("damage_status") val damageStatus: String = "ALL",
+    @SerializedName("trade_in_only") val tradeInOnly: Boolean = false,
+    @SerializedName("city") val city: String = "ALL",
+    @SerializedName("notify_enabled") val notifyEnabled: Boolean = true
+)
+
+data class UpdateSavedSearchRequest(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("notify_enabled") val notifyEnabled: Boolean? = null
 )
 
 data class CustomerDashboardSummary(

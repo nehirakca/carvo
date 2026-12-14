@@ -14,6 +14,8 @@ import adminRoutes from './routes/admin.routes';
 import consultantRoutes from './routes/consultant.routes';
 import customerRoutes from './routes/customer.routes';
 import messagesRoutes from './routes/messages.routes';
+import tasksRoutes from './routes/tasks.routes';
+import documentsRoutes from './routes/documents.routes';
 import {
   valuationsRouter,
   loansRouter,
@@ -56,6 +58,8 @@ app.use(
         res.setHeader('Content-Type', 'video/quicktime');
       } else if (lower.endsWith('.webm')) {
         res.setHeader('Content-Type', 'video/webm');
+      } else if (lower.endsWith('.pdf')) {
+        res.setHeader('Content-Type', 'application/pdf');
       }
     },
   })
@@ -91,6 +95,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/consultant', consultantRoutes);
 app.use('/api/customer', customerRoutes);
 app.use('/api/messages', messagesRoutes);
+app.use('/api/tasks', tasksRoutes);
+app.use('/api/documents', documentsRoutes);
 app.use('/api', extrasRoutes);
 
 // Geliştirici 2 (Paket B) Modüler Routerları

@@ -17,6 +17,7 @@ import com.example.carvo.ui.viewmodel.AdminViewModel
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
 import com.example.carvo.ui.viewmodel.CustomerViewModel
+import com.example.carvo.ui.viewmodel.OperationsViewModel
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
@@ -56,6 +57,11 @@ sealed class Screen(val route: String) {
     object MarketAnalysis : Screen("market_analysis")
     object SalesAnalysis : Screen("sales_analysis")
     object Archive : Screen("archive")
+
+    // Yeni Operasyon & Müşteri Modülleri
+    object VehicleCompare : Screen("vehicle_compare")
+    object TasksReminders : Screen("tasks_reminders")
+    object DocumentsCenter : Screen("documents_center")
 }
 
 @Composable
@@ -68,6 +74,7 @@ fun CarvoNavGraph(
     val adminViewModel: AdminViewModel = composeViewModel()
     val consultantViewModel: ConsultantViewModel = composeViewModel()
     val customerViewModel: CustomerViewModel = composeViewModel()
+    val operationsViewModel: OperationsViewModel = composeViewModel()
 
     val navigateToTab: (String) -> Unit = { tabRoute ->
         if (tabRoute == Screen.Home.route) {
@@ -167,6 +174,9 @@ fun CarvoNavGraph(
                     },
                     onNavigateToAppointment = { vId ->
                         navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                    },
+                    onNavigateToCompare = {
+                        navController.navigate(Screen.VehicleCompare.route)
                     }
                 )
             } else {
@@ -334,6 +344,9 @@ fun CarvoNavGraph(
                     },
                     onNavigateToAppointment = { vehicleId ->
                         navController.navigate(Screen.CreateAppointment.createRoute(vehicleId))
+                    },
+                    onNavigateToCompare = {
+                        navController.navigate(Screen.VehicleCompare.route)
                     }
                 )
             }
@@ -364,6 +377,9 @@ fun CarvoNavGraph(
                 },
                 onNavigateToMessages = {
                     navigateToTab(Screen.Messages.route)
+                },
+                onNavigateToDocuments = {
+                    navController.navigate(Screen.DocumentsCenter.route)
                 }
             )
         }
@@ -626,6 +642,38 @@ fun CarvoNavGraph(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
+        }
+
+        // 14. YAN YANA ARAÇ KARŞILAŞTIRMA (CUSTOMER)
+        composable(Screen.VehicleCompare.route) {
+            VehicleCompareScreen(
+                customerViewModel = customerViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToVehicleDetail = { vId ->
+                    navController.navigate(Screen.VehicleDetail.createRoute(vId))
+                },
+                onNavigateToAppointment = { vId ->
+                    navController.navigate(Screen.CreateAppointment.createRoute(vId))
+                }
+            )
+        }
+
+        // 15. GÖREV & OTOMATİK GECİKME HATIRLATICILARI (ADMIN & CONSULTANT)
+        composable(Screen.TasksReminders.route) {
+            TasksRemindersScreen(
+                userRole = userRole,
+                operationsViewModel = operationsViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateRoute = { route -> navController.navigate(route) }
+            )
+        }
+
+        // 16. DİJİTAL EVRAK MERKEZİ & EVRAK YÜKLEME (ADMIN & CONSULTANT)
+        composable(Screen.DocumentsCenter.route) {
+            DocumentsCenterScreen(
+                operationsViewModel = operationsViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
         }
     }
 }

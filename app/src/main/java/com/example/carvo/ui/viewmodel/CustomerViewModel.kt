@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.carvo.data.api.RetrofitClient
 import com.example.carvo.data.model.Appointment
 import com.example.carvo.data.model.Contract
+import com.example.carvo.data.model.CreateSavedSearchRequest
 import com.example.carvo.data.model.CustomerCreateAppointmentRequest
 import com.example.carvo.data.model.CustomerNotification
 import com.example.carvo.data.model.CustomerDashboardSummary
@@ -13,7 +14,10 @@ import com.example.carvo.data.model.FavoriteToggleRequest
 import com.example.carvo.data.model.LiveMarketAnalyticsResponse
 import com.example.carvo.data.model.MessageContactItem
 import com.example.carvo.data.model.MessageThreadSummary
+import com.example.carvo.data.model.SavedSearchItem
 import com.example.carvo.data.model.SendDirectMessageRequest
+import com.example.carvo.data.model.ShowroomFilterState
+import com.example.carvo.data.model.UpdateSavedSearchRequest
 import com.example.carvo.data.model.Vehicle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +41,29 @@ class CustomerViewModel : ViewModel() {
 
     private val _availableBrands = MutableStateFlow<List<String>>(emptyList())
     val availableBrands: StateFlow<List<String>> = _availableBrands.asStateFlow()
+
+    private val _availableCities = MutableStateFlow<List<String>>(emptyList())
+    val availableCities: StateFlow<List<String>> = _availableCities.asStateFlow()
+
+    private val _availableFuelTypes = MutableStateFlow<List<String>>(emptyList())
+    val availableFuelTypes: StateFlow<List<String>> = _availableFuelTypes.asStateFlow()
+
+    private val _availableTransmissions = MutableStateFlow<List<String>>(emptyList())
+    val availableTransmissions: StateFlow<List<String>> = _availableTransmissions.asStateFlow()
+
+    private val _showroomFilter = MutableStateFlow(ShowroomFilterState())
+    val showroomFilter: StateFlow<ShowroomFilterState> = _showroomFilter.asStateFlow()
+
+    // 1.5 Kayıtlı Aramalar
+    private val _savedSearches = MutableStateFlow<List<SavedSearchItem>>(emptyList())
+    val savedSearches: StateFlow<List<SavedSearchItem>> = _savedSearches.asStateFlow()
+
+    private val _isLoadingSavedSearches = MutableStateFlow(false)
+    val isLoadingSavedSearches: StateFlow<Boolean> = _isLoadingSavedSearches.asStateFlow()
+
+    // 1.6 Yan Yana Araç Karşılaştırma (En fazla 3 araç)
+    private val _compareVehicles = MutableStateFlow<List<Vehicle>>(emptyList())
+    val compareVehicles: StateFlow<List<Vehicle>> = _compareVehicles.asStateFlow()
 
     private val _totalActiveCount = MutableStateFlow(0)
     val totalActiveCount: StateFlow<Int> = _totalActiveCount.asStateFlow()
@@ -114,7 +141,8 @@ class CustomerViewModel : ViewModel() {
 
     fun refreshAll() {
         fetchSummary()
-        fetchShowroom()
+        fetchShowroomWithFilter(_showroomFilter.value)
+        fetchSavedSearches()
         fetchFavorites()
         fetchAppointments()
         fetchNotifications()
@@ -134,24 +162,65 @@ class CustomerViewModel : ViewModel() {
         }
     }
 
-    fun fetchShowroom(
-        q: String? = null,
-        category: String = "ALL",
-        brand: String = "ALL",
-        sort: String = "newest"
-    ) {
+    fun updateShowroomFilter(newFilter: ShowroomFilterState) {
+        _showroomFilter.value = newFilter
+        fetchShowroomWithFilter(newFilter)
+    }
+
+    fun resetShowroomFilter() {
+        val fresh = ShowroomFilterState()
+        _showroomFilter.value = fresh
+        fetchShowroomWithFilter(fresh)
+    }
+
+    fun applySavedSearch(item: SavedSearchItem) {
+        val next = ShowroomFilterState(
+            q = item.q ?: "",
+            category = item.category ?: "ALL",
+            brand = item.brand ?: "ALL",
+            sort = _showroomFilter.value.sort,
+            minPrice = item.minPrice,
+            maxPrice = item.maxPrice,
+            minYear = item.minYear,
+            maxYear = item.maxYear,
+            minKm = item.minKm,
+            maxKm = item.maxKm,
+            fuelType = item.fuelType ?: "ALL",
+            transmission = item.transmission ?: "ALL",
+            damageStatus = item.damageStatus ?: "ALL",
+            tradeInOnly = item.tradeInOnly,
+            city = item.city ?: "ALL"
+        )
+        updateShowroomFilter(next)
+    }
+
+    fun fetchShowroomWithFilter(filter: ShowroomFilterState) {
         viewModelScope.launch {
             _isLoadingShowroom.value = true
             try {
                 val res = api.getShowroom(
-                    q = q?.trim()?.takeIf { it.isNotEmpty() },
-                    category = category.takeIf { it != "ALL" },
-                    brand = brand.takeIf { it != "ALL" },
-                    sort = sort
+                    q = filter.q.trim().takeIf { it.isNotEmpty() },
+                    category = filter.category.takeIf { it != "ALL" },
+                    brand = filter.brand.takeIf { it != "ALL" },
+                    sort = filter.sort,
+                    minPrice = filter.minPrice,
+                    maxPrice = filter.maxPrice,
+                    minYear = filter.minYear,
+                    maxYear = filter.maxYear,
+                    minKm = filter.minKm,
+                    maxKm = filter.maxKm,
+                    fuelType = filter.fuelType.takeIf { it != "ALL" },
+                    transmission = filter.transmission.takeIf { it != "ALL" },
+                    damageStatus = filter.damageStatus.takeIf { it != "ALL" },
+                    tradeInOnly = if (filter.tradeInOnly) true else null,
+                    city = filter.city.takeIf { it != "ALL" }
                 )
                 if (res.success && res.data != null) {
                     _showroomVehicles.value = res.data.vehicles
                     _availableBrands.value = res.data.brands
+                    _availableCities.value = res.data.cities
+                    _availableFuelTypes.value = res.data.fuelTypes
+                    _availableTransmissions.value = res.data.transmissions
                     _totalActiveCount.value = res.data.totalActiveCount
                     _errorMessage.value = null
                 } else {
@@ -163,6 +232,138 @@ class CustomerViewModel : ViewModel() {
                 _isLoadingShowroom.value = false
             }
         }
+    }
+
+    fun fetchShowroom(
+        q: String? = null,
+        category: String = "ALL",
+        brand: String = "ALL",
+        sort: String = "newest"
+    ) {
+        val current = _showroomFilter.value.copy(
+            q = q ?: _showroomFilter.value.q,
+            category = category,
+            brand = brand,
+            sort = sort
+        )
+        _showroomFilter.value = current
+        fetchShowroomWithFilter(current)
+    }
+
+    // --- KAYITLI ARAMALAR ---
+    fun fetchSavedSearches() {
+        viewModelScope.launch {
+            _isLoadingSavedSearches.value = true
+            try {
+                val res = api.getSavedSearches()
+                if (res.success && res.data != null) {
+                    _savedSearches.value = res.data
+                }
+            } catch (_: Exception) {
+            } finally {
+                _isLoadingSavedSearches.value = false
+            }
+        }
+    }
+
+    fun saveSearch(
+        title: String,
+        filter: ShowroomFilterState,
+        notifyEnabled: Boolean,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val req = CreateSavedSearchRequest(
+                    title = title.trim(),
+                    q = filter.q.trim().takeIf { it.isNotEmpty() },
+                    category = filter.category,
+                    brand = filter.brand,
+                    minPrice = filter.minPrice,
+                    maxPrice = filter.maxPrice,
+                    minYear = filter.minYear,
+                    maxYear = filter.maxYear,
+                    minKm = filter.minKm,
+                    maxKm = filter.maxKm,
+                    fuelType = filter.fuelType,
+                    transmission = filter.transmission,
+                    damageStatus = filter.damageStatus,
+                    tradeInOnly = filter.tradeInOnly,
+                    city = filter.city,
+                    notifyEnabled = notifyEnabled
+                )
+                val res = api.createSavedSearch(req)
+                if (res.success) {
+                    fetchSavedSearches()
+                    onResult(true, res.message ?: "Arama kaydedildi.")
+                } else {
+                    onResult(false, res.message ?: "Arama kaydedilemedi.")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun toggleSavedSearchNotify(
+        id: String,
+        enabled: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = api.updateSavedSearch(id, UpdateSavedSearchRequest(notifyEnabled = enabled))
+                if (res.success) {
+                    fetchSavedSearches()
+                    onResult(true, if (enabled) "Bildirim açıldı." else "Bildirim kapatıldı.")
+                } else {
+                    onResult(false, res.message ?: "Güncellenemedi.")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    fun deleteSavedSearch(
+        id: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = api.deleteSavedSearch(id)
+                if (res.success) {
+                    _savedSearches.value = _savedSearches.value.filterNot { it.id == id }
+                    onResult(true, "Kayıtlı arama silindi.")
+                } else {
+                    onResult(false, res.message ?: "Silinemedi.")
+                }
+            } catch (e: Exception) {
+                onResult(false, extractError(e))
+            }
+        }
+    }
+
+    // --- YAN YANA ARAÇ KARŞILAŞTIRMA ---
+    fun toggleCompareVehicle(vehicle: Vehicle): String {
+        val current = _compareVehicles.value
+        return if (current.any { it.id == vehicle.id }) {
+            _compareVehicles.value = current.filterNot { it.id == vehicle.id }
+            "${vehicle.brand} ${vehicle.seriesModel} karşılaştırmadan çıkarıldı."
+        } else if (current.size >= 3) {
+            "En fazla 3 araç yan yana karşılaştırabilirsiniz."
+        } else {
+            _compareVehicles.value = current + vehicle
+            "${vehicle.brand} ${vehicle.seriesModel} karşılaştırmaya eklendi (${current.size + 1}/3)."
+        }
+    }
+
+    fun removeCompareVehicle(vehicleId: String) {
+        _compareVehicles.value = _compareVehicles.value.filterNot { it.id == vehicleId }
+    }
+
+    fun clearCompareVehicles() {
+        _compareVehicles.value = emptyList()
     }
 
     fun fetchFavorites() {

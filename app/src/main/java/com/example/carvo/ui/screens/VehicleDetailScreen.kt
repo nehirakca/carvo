@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.sp
 import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.api.RetrofitClient
 import com.example.carvo.data.model.UpdateConsultantVehicleRequest
+import com.example.carvo.data.model.VehicleDocumentItem
 import com.example.carvo.data.model.VehicleTours360Response
+import com.example.carvo.data.util.DocumentOpenHelper
 import com.example.carvo.ui.components.ExpertisePartsEditor
 import com.example.carvo.ui.components.MiniVehicleMapBox
 import com.example.carvo.ui.components.VehicleHeroMediaGallery
@@ -58,7 +60,8 @@ fun VehicleDetailScreen(
     onNavigateToAppointment: (String) -> Unit,
     onNavigateToContract: () -> Unit,
     onNavigateToPortfolio: () -> Unit = {},
-    onNavigateToMessages: () -> Unit = {}
+    onNavigateToMessages: () -> Unit = {},
+    onNavigateToDocuments: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val vehicles by viewModel.vehicles.collectAsState()
@@ -86,7 +89,18 @@ fun VehicleDetailScreen(
     }
 
     var tours360 by remember(vehicleId) { mutableStateOf<VehicleTours360Response?>(null) }
+    var vehicleDocs by remember(vehicleId) { mutableStateOf<List<VehicleDocumentItem>>(emptyList()) }
+    var openingDocId by remember { mutableStateOf<String?>(null) }
     var fullscreenMediaIndex by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(vehicleId) {
+        runCatching {
+            val res = RetrofitClient.operationsApi.getDocuments(vehicleId = vehicleId)
+            if (res.success && res.data != null) {
+                vehicleDocs = res.data.documents
+            }
+        }
+    }
 
     LaunchedEffect(vehicleId) {
         runCatching {
@@ -1099,6 +1113,112 @@ fun VehicleDetailScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // 4.5 ARAÇ EVRAKLARI & TSE EKSPERTİZ BELGELERİ
+            if (vehicleDocs.isNotEmpty() || isAdmin || isConsultant) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Araç Evrakları (${vehicleDocs.size})",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.5.sp,
+                                color = CarvoNavyPrimary
+                            )
+                            if (isAdmin || isConsultant) {
+                                TextButton(onClick = onNavigateToDocuments) {
+                                    Icon(Icons.Default.UploadFile, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Evrak Ekle", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        if (vehicleDocs.isEmpty()) {
+                            Text(
+                                text = "Bu araca henüz ruhsat, TSE ekspertiz PDF veya poliçe eklenmedi.",
+                                fontSize = 12.sp,
+                                color = CarvoTextSecondary
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                vehicleDocs.forEach { doc ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = CarvoBackground,
+                                        border = BorderStroke(1.dp, CarvoBorder)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (doc.mimeType.contains("pdf", true)) Icons.Default.PictureAsPdf else Icons.Default.Description,
+                                                    contentDescription = null,
+                                                    tint = if (doc.mimeType.contains("pdf", true)) Color(0xFFC62828) else CarvoNavyPrimary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Column {
+                                                    Text(doc.title, color = CarvoNavyPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                                                    Text(docTypeTurkishLabel(doc.docType), color = CarvoTextSecondary, fontSize = 11.sp)
+                                                }
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (openingDocId != null) return@OutlinedButton
+                                                    scope.launch {
+                                                        openingDocId = doc.id
+                                                        val r = DocumentOpenHelper.downloadAndOpen(
+                                                            context = context,
+                                                            fileUrl = doc.fileUrl,
+                                                            fileName = doc.fileName,
+                                                            mimeType = doc.mimeType
+                                                        )
+                                                        openingDocId = null
+                                                        r.onFailure { err ->
+                                                            Toast.makeText(context, err.localizedMessage ?: "Evrak açılamadı", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
+                                                },
+                                                enabled = openingDocId != doc.id,
+                                                border = BorderStroke(1.dp, CarvoGoldAccent),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (openingDocId == doc.id) "Açılıyor..." else "Aç / İndir",
+                                                    color = CarvoNavyPrimary,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // 5. YETKİLİ DANIŞMAN KARTI (Danışmanın kendi ekranında gizli; Müşteri & Admin için görünür)
             if (assignedConsultant != null && !isConsultant) {
