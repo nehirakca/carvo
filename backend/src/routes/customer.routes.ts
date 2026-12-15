@@ -613,15 +613,28 @@ router.get('/vehicles/:id/tours', optionalAuth, async (req: AuthenticatedRequest
 });
 
 // 13. GET /api/customer/trade-in-offers
-// Giriş yapan müşterinin verdiği tüm satış & takas tekliflerini listeler
+// Giriş yapan müşterinin verdiği tüm satış & takas tekliflerini (revize fiyat ve danışman yanıtıyla) listeler
 router.get('/trade-in-offers', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
-    const offers = await prisma.tradeInOffer.findMany({
-      where: { user_id: userId },
-      orderBy: { created_at: 'desc' },
-    });
-    return sendSuccess(res, offers, `${offers.length} satış/takas teklifi listelendi`);
+    const [offers, users] = await Promise.all([
+      prisma.tradeInOffer.findMany({
+        where: { user_id: userId },
+        orderBy: { created_at: 'desc' },
+      }),
+      prisma.user.findMany({
+        where: { role: { in: ['ADMIN', 'CONSULTANT'] } },
+        select: { id: true, full_name: true },
+      }),
+    ]);
+
+    const reviewerMap = new Map(users.map((u) => [u.id, u.full_name]));
+    const enriched = offers.map((o) => ({
+      ...o,
+      reviewer_name: o.reviewed_by_id ? reviewerMap.get(o.reviewed_by_id) || 'Carvo Uzman Ekibi' : null,
+    }));
+
+    return sendSuccess(res, enriched, `${enriched.length} satış/takas teklifi listelendi`);
   } catch (error: any) {
     console.error('List trade-in offers error:', error);
     return sendError(res, 'Teklifler alınamadı: ' + error.message, 500);
@@ -629,7 +642,7 @@ router.get('/trade-in-offers', authenticateToken, async (req: AuthenticatedReque
 });
 
 // 13.1 POST /api/customer/trade-in-offer
-// Müşteri "Aracımı Sat / Takas Teklifi Ver" başvurusu
+// Müşteri "Aracımı Sat / Takas Teklifi Ver" başvurusu (otomatik fark hesabı + Tramer/Değişen/Boyalı)
 router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
@@ -643,6 +656,9 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
       fuel_type,
       transmission,
       plate,
+      tramer_amount,
+      replaced_parts,
+      painted_parts,
       expected_price,
       damage_notes,
       contact_phone,
@@ -650,24 +666,55 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
       target_vehicle_label,
     } = req.body || {};
 
-    if (!brand || !series_model || !year) {
-      return sendError(res, 'Marka, model ve yıl alanları zorunludur.', 400);
+    const currentYear = new Date().getFullYear();
+    const parsedYear = Number(year);
+    if (!brand || !String(brand).trim() || !series_model || !String(series_model).trim()) {
+      return sendError(res, 'Marka ve model alanları zorunludur.', 400);
+    }
+    if (!Number.isInteger(parsedYear) || parsedYear < 1970 || parsedYear > currentYear + 1) {
+      return sendError(res, `Geçerli bir model yılı girin (1970 - ${currentYear + 1}).`, 400);
     }
 
-    const normalizedType = String(offer_type || 'SELL').toUpperCase() === 'TRADE_IN' ? 'TRADE_IN' : 'SELL';
+    const parsedKm = km !== undefined && km !== null && km !== '' ? Number(km) : null;
+    if (parsedKm !== null && (!Number.isFinite(parsedKm) || parsedKm < 0 || parsedKm > 2000000)) {
+      return sendError(res, 'Kilometre değeri 0 ile 2.000.000 arasında olmalıdır.', 400);
+    }
+
+    const parsedTramer = tramer_amount !== undefined && tramer_amount !== null && tramer_amount !== '' ? Number(tramer_amount) : 0;
+    if (!Number.isFinite(parsedTramer) || parsedTramer < 0) {
+      return sendError(res, 'Tramer tutarı 0 veya daha büyük olmalıdır.', 400);
+    }
+
+    const parsedExpected =
+      expected_price !== undefined && expected_price !== null && expected_price !== '' ? Number(expected_price) : null;
+    if (parsedExpected !== null && (!Number.isFinite(parsedExpected) || parsedExpected <= 0)) {
+      return sendError(res, 'Tahmini takas bedeli geçerli bir pozitif tutar olmalıdır.', 400);
+    }
+
+    const normalizedType = String(offer_type || 'TRADE_IN').toUpperCase() === 'TRADE_IN' ? 'TRADE_IN' : 'SELL';
     const isTradeIn = normalizedType === 'TRADE_IN';
 
     let resolvedTargetLabel = target_vehicle_label ? String(target_vehicle_label).trim() : null;
     const resolvedTargetId = target_vehicle_id ? String(target_vehicle_id).trim() : null;
-    if (isTradeIn && resolvedTargetId && !resolvedTargetLabel) {
+    let targetVehiclePrice: number | null = null;
+
+    if (isTradeIn && resolvedTargetId) {
       const targetV = await prisma.vehicle.findUnique({
         where: { id: resolvedTargetId },
-        select: { year: true, brand: true, series_model: true, plate: true },
+        select: { year: true, brand: true, series_model: true, plate: true, price: true },
       });
       if (targetV) {
-        resolvedTargetLabel = `${targetV.year} ${targetV.brand} ${targetV.series_model} (${targetV.plate})`;
+        targetVehiclePrice = Number(targetV.price);
+        if (!resolvedTargetLabel) {
+          resolvedTargetLabel = `${targetV.year} ${targetV.brand} ${targetV.series_model} (${targetV.plate})`;
+        }
       }
     }
+
+    const priceDifference =
+      isTradeIn && targetVehiclePrice != null && parsedExpected != null
+        ? targetVehiclePrice - parsedExpected
+        : null;
 
     const createdOffer = await prisma.tradeInOffer.create({
       data: {
@@ -675,35 +722,42 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
         offer_type: normalizedType,
         brand: String(brand).trim(),
         series_model: String(series_model).trim(),
-        year: Number(year),
-        km: km !== undefined && km !== null && km !== '' ? Number(km) : null,
+        year: parsedYear,
+        km: parsedKm !== null ? Math.round(parsedKm) : null,
         fuel_type: fuel_type ? String(fuel_type).trim() : 'Benzin',
         transmission: transmission ? String(transmission).trim() : 'Otomatik',
         plate: plate ? String(plate).trim().toUpperCase() : null,
-        expected_price:
-          expected_price !== undefined && expected_price !== null && expected_price !== ''
-            ? Number(expected_price)
-            : null,
+        tramer_amount: parsedTramer,
+        replaced_parts: replaced_parts ? String(replaced_parts).trim() : null,
+        painted_parts: painted_parts ? String(painted_parts).trim() : null,
+        expected_price: parsedExpected,
         damage_notes: damage_notes ? String(damage_notes).trim() : null,
         contact_phone: contact_phone ? String(contact_phone).trim() : user?.phone || null,
         target_vehicle_id: isTradeIn ? resolvedTargetId : null,
         target_vehicle_label: isTradeIn ? resolvedTargetLabel : null,
+        target_vehicle_price: isTradeIn ? targetVehiclePrice : null,
+        price_difference: priceDifference,
         status: 'PENDING',
       },
     });
 
     const title = isTradeIn
-      ? `Yeni Takas Teklifi: ${year} ${brand} ${series_model}`
-      : `Yeni Araç Satış Teklifi: ${year} ${brand} ${series_model}`;
+      ? `Yeni Takas Teklifi: ${parsedYear} ${brand} ${series_model}`
+      : `Yeni Araç Satış Teklifi: ${parsedYear} ${brand} ${series_model}`;
 
-    const priceText = expected_price ? `${Number(expected_price).toLocaleString('tr-TR')} TL` : 'Belirtilmedi';
-    const kmText = km ? `${Number(km).toLocaleString('tr-TR')} km` : '-';
+    const priceText = parsedExpected ? `${Math.round(parsedExpected).toLocaleString('tr-TR')} TL` : 'Belirtilmedi';
+    const kmText = parsedKm != null ? `${Math.round(parsedKm).toLocaleString('tr-TR')} km` : '-';
     const phoneText = contact_phone || user?.phone || '-';
     const senderName = user?.full_name || 'Carvo Müşteri';
-    const targetText = isTradeIn && resolvedTargetLabel ? ` | Takas İstenen: ${resolvedTargetLabel}` : '';
-    const damageText = damage_notes ? ` | Not: ${damage_notes}` : '';
+    const targetText = isTradeIn && resolvedTargetLabel ? ` | Hedef: ${resolvedTargetLabel}` : '';
+    const diffText =
+      priceDifference != null
+        ? priceDifference >= 0
+          ? ` | Fark: +${Math.round(priceDifference).toLocaleString('tr-TR')} TL`
+          : ` | İade Farkı: ${Math.round(Math.abs(priceDifference)).toLocaleString('tr-TR')} TL`
+        : '';
 
-    const message = `${senderName} (${phoneText}) — ${year} ${brand} ${series_model} (${plate || 'Plakasız'}, ${kmText}, ${fuel_type || 'Benzin'}/${transmission || 'Otomatik'}) | Beklenti: ${priceText}${targetText}${damageText}`;
+    const message = `${senderName} (${phoneText}) — ${parsedYear} ${brand} ${series_model} (${kmText}, ${fuel_type || 'Benzin'}/${transmission || 'Otomatik'}) | Talep: ${priceText}${targetText}${diffText}`;
 
     await prisma.notification.createMany({
       data: [
@@ -711,14 +765,18 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
           target_role: 'ADMIN',
           title,
           message,
-          category: 'INFO',
+          category: 'TRADE_IN',
+          target_route: 'trade_in_offers',
+          related_id: createdOffer.id,
           is_read: false,
         },
         {
           target_role: 'CONSULTANT',
           title,
           message,
-          category: 'INFO',
+          category: 'TRADE_IN',
+          target_route: 'trade_in_offers',
+          related_id: createdOffer.id,
           is_read: false,
         },
       ],
@@ -728,8 +786,8 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
       res,
       { submitted: true, offer: createdOffer, title, message },
       isTradeIn
-        ? 'Takas teklifiniz Carvo uzman ekibine iletildi! Tekliflerim sekmesinden takip edebilirsiniz.'
-        : 'Araç satış teklifiniz Carvo uzman ekibine iletildi! Tekliflerim sekmesinden takip edebilirsiniz.',
+        ? 'Takas teklifiniz kaydedildi! Uzman ekibimiz inceledikten sonra size bildirimle dönüş yapacaktır.'
+        : 'Araç satış teklifiniz kaydedildi! Tekliflerim sekmesinden durumunu takip edebilirsiniz.',
       201
     );
   } catch (error: any) {

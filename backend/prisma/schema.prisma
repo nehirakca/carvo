@@ -350,24 +350,34 @@ model VehicleDocument {
 }
 
 model TradeInOffer {
-  id                   String   @id @default(uuid())
+  id                   String    @id @default(uuid())
   user_id              String
-  offer_type           String   @default("SELL") // SELL | TRADE_IN
+  offer_type           String    @default("TRADE_IN") // SELL | TRADE_IN
   brand                String
   series_model         String
   year                 Int
   km                   Int?
-  fuel_type            String?  @default("Benzin")
-  transmission         String?  @default("Otomatik")
+  fuel_type            String?   @default("Benzin")
+  transmission         String?   @default("Otomatik")
   plate                String?
+  tramer_amount        Float     @default(0)
+  replaced_parts       String?
+  painted_parts        String?
   expected_price       Float?
   damage_notes         String?
   contact_phone        String?
   target_vehicle_id    String?
   target_vehicle_label String?
-  status               String   @default("PENDING") // PENDING | REVIEWING | APPROVED | REJECTED
-  created_at           DateTime @default(now())
+  target_vehicle_price Float?
+  price_difference     Float?
+  status               String    @default("PENDING") // PENDING | REVIEWING | APPROVED | REJECTED | COUNTER_OFFER
+  counter_offer_price  Float?
+  consultant_note      String?
+  reviewed_by_id       String?
+  reviewed_at          DateTime?
+  created_at           DateTime  @default(now())
 
   @@index([user_id], map: "idx_trade_in_offers_user")
+  @@index([status], map: "idx_trade_in_offers_status")
   @@map("trade_in_offers")
 }

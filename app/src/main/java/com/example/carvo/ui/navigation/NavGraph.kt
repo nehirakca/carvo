@@ -18,6 +18,7 @@ import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.ConsultantViewModel
 import com.example.carvo.ui.viewmodel.CustomerViewModel
 import com.example.carvo.ui.viewmodel.OperationsViewModel
+import com.example.carvo.ui.viewmodel.TradeInViewModel
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
@@ -64,6 +65,7 @@ sealed class Screen(val route: String) {
     object VehicleCompare : Screen("vehicle_compare")
     object TasksReminders : Screen("tasks_reminders")
     object DocumentsCenter : Screen("documents_center")
+    object TradeInOffers : Screen("trade_in_offers")
 }
 
 @Composable
@@ -77,6 +79,7 @@ fun CarvoNavGraph(
     val consultantViewModel: ConsultantViewModel = composeViewModel()
     val customerViewModel: CustomerViewModel = composeViewModel()
     val operationsViewModel: OperationsViewModel = composeViewModel()
+    val tradeInViewModel: TradeInViewModel = composeViewModel()
 
     val navigateToTab: (String) -> Unit = { tabRoute ->
         if (tabRoute == Screen.Home.route) {
@@ -720,6 +723,15 @@ fun CarvoNavGraph(
             SellTradeInScreen(
                 viewModel = viewModel,
                 customerViewModel = customerViewModel,
+                tradeInViewModel = tradeInViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // 19. GELEN TAKAS & SATIŞ TEKLİFLERİ İNCELEME (ADMIN & CONSULTANT)
+        composable(Screen.TradeInOffers.route) {
+            TradeInReviewScreen(
+                tradeInViewModel = tradeInViewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }

@@ -16,6 +16,7 @@ import customerRoutes from './routes/customer.routes';
 import messagesRoutes from './routes/messages.routes';
 import tasksRoutes from './routes/tasks.routes';
 import documentsRoutes from './routes/documents.routes';
+import tradeInRoutes from './routes/tradeIn.routes';
 import {
   valuationsRouter,
   loansRouter,
@@ -114,6 +115,7 @@ app.use('/api/customer', customerRoutes);
 app.use('/api/messages', messagesRoutes);
 app.use('/api/tasks', tasksRoutes);
 app.use('/api/documents', documentsRoutes);
+app.use('/api/trade-in-offers', tradeInRoutes);
 app.use('/api', extrasRoutes);
 
 // Geliştirici 2 (Paket B) Modüler Routerları

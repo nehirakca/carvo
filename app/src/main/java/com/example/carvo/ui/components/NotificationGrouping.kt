@@ -46,41 +46,47 @@ enum class NotificationTopic(
         accentColor = Color(0xFFD97706),
         sortPriority = 2
     ),
+    TRADE_IN(
+        title = "Takas & Satış Teklifleri",
+        icon = Icons.Default.SwapHoriz,
+        accentColor = Color(0xFFC59B27),
+        sortPriority = 3
+    ),
     APPOINTMENT(
         title = "Randevular",
         icon = Icons.Default.EventAvailable,
         accentColor = Color(0xFF2563EB),
-        sortPriority = 3
+        sortPriority = 4
     ),
     MESSAGE(
         title = "Mesajlar",
         icon = Icons.AutoMirrored.Filled.Chat,
         accentColor = Color(0xFFC59B27),
-        sortPriority = 4
+        sortPriority = 5
     ),
     SALE_CONTRACT(
         title = "Satış & Sözleşmeler",
         icon = Icons.Default.MonetizationOn,
         accentColor = Color(0xFF059669),
-        sortPriority = 5
+        sortPriority = 6
     ),
     CUSTOMER_CRM(
         title = "Müşteri & CRM",
         icon = Icons.Default.People,
         accentColor = Color(0xFF4F46E5),
-        sortPriority = 6
+        sortPriority = 7
     ),
     SHOWROOM(
         title = "Vitrin & Portföy",
         icon = Icons.Default.DirectionsCar,
         accentColor = Color(0xFF1B263B),
-        sortPriority = 7
+        sortPriority = 8
     ),
     SYSTEM(
         title = "Sistem & Genel",
         icon = Icons.Default.NotificationsActive,
         accentColor = Color(0xFF64748B),
-        sortPriority = 8
+        sortPriority = 9
     )
 }
 
@@ -102,6 +108,7 @@ fun classifyNotificationTopic(
     when (cat) {
         "PRICE_DROP" -> return NotificationTopic.PRICE_DROP
         "APPROVAL", "LISTING_APPROVAL" -> return NotificationTopic.APPROVAL
+        "TRADE_IN", "SELL_OFFER" -> return NotificationTopic.TRADE_IN
         "APPOINTMENT" -> return NotificationTopic.APPOINTMENT
         "MESSAGE", "CHAT" -> return NotificationTopic.MESSAGE
         "SALE", "CONTRACT" -> return NotificationTopic.SALE_CONTRACT
@@ -113,6 +120,8 @@ fun classifyNotificationTopic(
     return when {
         text.contains("fiyat") && (text.contains("düştü") || text.contains("indirim") || text.contains("düşüş")) ->
             NotificationTopic.PRICE_DROP
+        text.contains("takas") || text.contains("satış teklifi") ->
+            NotificationTopic.TRADE_IN
         text.contains("onay") || text.contains("revize") || text.contains("yayına alındı") ->
             NotificationTopic.APPROVAL
         text.contains("randevu") || text.contains("test sürüş") || text.contains("ekspertiz saat") ->

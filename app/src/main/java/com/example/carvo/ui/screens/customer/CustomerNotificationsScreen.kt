@@ -169,8 +169,11 @@ fun CustomerNotificationsScreen(
                                             topic = group.topic,
                                             onClick = {
                                                 if (!notif.isRead) customerViewModel.markNotificationRead(notif.id)
-                                                when (notif.category.uppercase()) {
-                                                    "PRICE_DROP" -> {
+                                                when {
+                                                    notif.category.equals("TRADE_IN", ignoreCase = true) ||
+                                                        group.topic == NotificationTopic.TRADE_IN ||
+                                                        notif.targetRoute == "sell_trade_in" -> onNavigate(Screen.SellTradeIn.route)
+                                                    notif.category.equals("PRICE_DROP", ignoreCase = true) -> {
                                                         val vId = notif.relatedId
                                                         when {
                                                             !vId.isNullOrBlank() -> onNavigate(Screen.VehicleDetail.createRoute(vId))
@@ -178,9 +181,13 @@ fun CustomerNotificationsScreen(
                                                             else -> onNavigateTab(Screen.Favorites.route)
                                                         }
                                                     }
-                                                    "APPOINTMENT" -> onNavigateTab(Screen.Reports.route)
-                                                    "MESSAGE" -> onNavigateTab(Screen.Messages.route)
-                                                    "SHOWROOM" -> onNavigate(Screen.Portfolio.route)
+                                                    notif.category.equals("APPOINTMENT", ignoreCase = true) -> onNavigateTab(Screen.Reports.route)
+                                                    notif.category.equals("MESSAGE", ignoreCase = true) -> onNavigateTab(Screen.Messages.route)
+                                                    notif.category.equals("SHOWROOM", ignoreCase = true) -> {
+                                                        val route = notif.targetRoute?.trim().orEmpty()
+                                                        if (route.startsWith("vehicle_detail/")) onNavigate(route)
+                                                        else onNavigate(Screen.Portfolio.route)
+                                                    }
                                                     else -> notif.targetRoute?.takeIf { it.isNotBlank() }?.let { onNavigate(it) }
                                                 }
                                             }

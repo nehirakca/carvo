@@ -202,8 +202,14 @@ fun ConsultantNotificationsScreen(
                                                 if (!notif.isRead) {
                                                     consultantViewModel.markNotificationRead(notif.id)
                                                 }
-                                                notif.targetRoute?.takeIf { it.isNotBlank() }?.let { route ->
-                                                    onNavigate(route)
+                                                val route = notif.targetRoute?.trim().orEmpty()
+                                                val isTradeIn = group.topic == NotificationTopic.TRADE_IN ||
+                                                    notif.category.equals("TRADE_IN", ignoreCase = true) ||
+                                                    notif.title.contains("Takas", ignoreCase = true) ||
+                                                    notif.title.contains("Satış Teklifi", ignoreCase = true)
+                                                when {
+                                                    isTradeIn || route == "trade_in_offers" -> onNavigate("trade_in_offers")
+                                                    route.isNotBlank() -> onNavigate(route)
                                                 }
                                             }
                                         )

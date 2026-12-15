@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -30,78 +32,77 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.carvo.data.api.NetworkConfig
-import com.example.carvo.data.api.RetrofitClient
-import com.example.carvo.data.model.TradeInOfferItem
-import com.example.carvo.data.model.TradeInOfferRequest
-import com.example.carvo.data.model.Vehicle
+import com.example.carvo.data.model.TradeInOfferDto
 import com.example.carvo.ui.theme.*
 import com.example.carvo.ui.viewmodel.CarvoViewModel
 import com.example.carvo.ui.viewmodel.CustomerViewModel
-import kotlinx.coroutines.launch
+import com.example.carvo.ui.viewmodel.TradeInViewModel
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
+
+private val TRADE_IN_BODY_PARTS = listOf(
+    "Motor Kaputu",
+    "Tavan",
+    "Bagaj Kapağı",
+    "Sol Ön Çamurluk",
+    "Sol Ön Kapı",
+    "Sol Arka Kapı",
+    "Sol Arka Çamurluk",
+    "Sağ Ön Çamurluk",
+    "Sağ Ön Kapı",
+    "Sağ Arka Kapı",
+    "Sağ Arka Çamurluk"
+)
 
 /**
- * Müşteri "Aracımı Sat / Takas Teklifi Ver" + "Verdiğim Tekliflerim" Ekranı
- * POST /api/customer/trade-in-offer & GET /api/customer/trade-in-offers
+ * Müşteri "Araç Takas Teklifi Ver" + "Tekliflerim" Ekranı
+ * Renk Paleti: Carvo Lacivert (#1B263B) & Altın (#C59B27)
+ * Özellikler:
+ * - Form doğrulama (TradeInViewModel)
+ * - Tramer tutarı + Değişen / Boyalı parça seçimi
+ * - Aramalı Hedef Showroom Aracı seçici
+ * - Canlı Otomatik Fark Hesaplama ("Üzerine Ödenecek Tutar" / "Alıcıya Ödenecek Fark")
+ * - Verilen tekliflerin canlı durum + Danışman revize fiyat takibi
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SellTradeInScreen(
     viewModel: CarvoViewModel,
     customerViewModel: CustomerViewModel,
+    tradeInViewModel: TradeInViewModel,
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val currentUser by viewModel.currentUser.collectAsState()
     val showroomVehicles by customerViewModel.showroomVehicles.collectAsState()
     val isLoadingShowroom by customerViewModel.isLoadingShowroom.collectAsState()
+
+    val form by tradeInViewModel.formState.collectAsState()
+    val myOffers by tradeInViewModel.myOffers.collectAsState()
+    val isLoadingMyOffers by tradeInViewModel.isLoadingMyOffers.collectAsState()
     val nf = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("tr-TR")) }
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0: Yeni Teklif Ver, 1: Tekliflerim
-    var myOffers by remember { mutableStateOf<List<TradeInOfferItem>>(emptyList()) }
-    var isLoadingOffers by remember { mutableStateOf(false) }
-
-    var offerType by remember { mutableStateOf("TRADE_IN") } // "SELL" | "TRADE_IN"
-    var brand by remember { mutableStateOf("") }
-    var seriesModel by remember { mutableStateOf("") }
-    var year by remember { mutableStateOf("2022") }
-    var km by remember { mutableStateOf("") }
-    var fuelType by remember { mutableStateOf("Benzin") }
-    var transmission by remember { mutableStateOf("Otomatik") }
-    var plate by remember { mutableStateOf("") }
-    var expectedPrice by remember { mutableStateOf("") }
-    var damageNotes by remember { mutableStateOf("") }
-    var contactPhone by remember(currentUser) { mutableStateOf(currentUser?.phone ?: "") }
-    var selectedTargetVehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Teklif Ver, 1: Tekliflerim
     var showTargetPickerSheet by remember { mutableStateOf(false) }
     var pickerSearchQuery by remember { mutableStateOf("") }
 
-    var isSubmitting by remember { mutableStateOf(false) }
-    var successMessage by remember { mutableStateOf<String?>(null) }
-
-    fun loadMyOffers() {
-        scope.launch {
-            isLoadingOffers = true
-            runCatching {
-                val res = RetrofitClient.customerApi.getTradeInOffers()
-                if (res.success && res.data != null) {
-                    myOffers = res.data
-                }
-            }
-            isLoadingOffers = false
-        }
-    }
-
     LaunchedEffect(Unit) {
+        tradeInViewModel.initPhoneIfEmpty(currentUser?.phone)
         if (showroomVehicles.isEmpty()) {
             customerViewModel.fetchShowroomWithFilter(customerViewModel.showroomFilter.value)
         }
-        loadMyOffers()
+        tradeInViewModel.fetchMyOffers()
     }
 
-    // --- TAKAS EDİLECEK CARVO ARACINI SEÇME ALT PENCERESİ ---
+    LaunchedEffect(form.submitError) {
+        form.submitError?.let { err ->
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+            tradeInViewModel.clearSubmitError()
+        }
+    }
+
+    // --- HEDEF CARVO ARACI SEÇİM ALT PENCERESİ ---
     if (showTargetPickerSheet) {
         ModalBottomSheet(
             onDismissRequest = { showTargetPickerSheet = false },
@@ -145,18 +146,12 @@ fun SellTradeInScreen(
 
                 when {
                     isLoadingShowroom && showroomVehicles.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(160.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = CarvoNavyPrimary)
                         }
                     }
                     filteredCars.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
                             Text("Uygun vitrin aracı bulunamadı.", color = CarvoTextSecondary, fontSize = 13.sp)
                         }
                     }
@@ -166,7 +161,7 @@ fun SellTradeInScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(filteredCars, key = { it.id }) { vehicle ->
-                                val isSelected = selectedTargetVehicle?.id == vehicle.id
+                                val isSelected = form.targetVehicle?.id == vehicle.id
                                 Card(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = CardDefaults.cardColors(
@@ -179,7 +174,7 @@ fun SellTradeInScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            selectedTargetVehicle = vehicle
+                                            tradeInViewModel.setTargetVehicle(vehicle)
                                             showTargetPickerSheet = false
                                         }
                                 ) {
@@ -241,10 +236,11 @@ fun SellTradeInScreen(
         }
     }
 
-    if (successMessage != null) {
+    // --- BAŞARI DİALOGU ---
+    if (form.successMessage != null) {
         AlertDialog(
             onDismissRequest = {
-                successMessage = null
+                tradeInViewModel.clearSuccessDialog()
                 activeTab = 1
             },
             containerColor = CarvoCardSurface,
@@ -253,12 +249,12 @@ fun SellTradeInScreen(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
                     tint = CarvoSuccessGreen,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(46.dp)
                 )
             },
             title = {
                 Text(
-                    text = if (offerType == "TRADE_IN") "Takas Teklifiniz Alındı" else "Satış Teklifiniz Alındı",
+                    text = if (form.offerType == "TRADE_IN") "Takas Teklifiniz İletildi" else "Satış Teklifiniz İletildi",
                     color = CarvoNavyPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
@@ -266,7 +262,7 @@ fun SellTradeInScreen(
             },
             text = {
                 Text(
-                    text = successMessage ?: "",
+                    text = form.successMessage ?: "",
                     color = CarvoTextSecondary,
                     fontSize = 13.sp
                 )
@@ -274,7 +270,7 @@ fun SellTradeInScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        successMessage = null
+                        tradeInViewModel.clearSuccessDialog()
                         activeTab = 1
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary)
@@ -291,7 +287,7 @@ fun SellTradeInScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Aracımı Sat / Takas Teklifi",
+                        text = "Araç Takas Teklifi Ver",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp
@@ -312,7 +308,6 @@ fun SellTradeInScreen(
                 .padding(innerPadding)
                 .background(CarvoBackground)
         ) {
-            // 2 Sekmeli Üst Çubuk: Yeni Teklif Ver | Tekliflerim
             TabRow(
                 selectedTabIndex = activeTab,
                 containerColor = CarvoCardSurface,
@@ -341,7 +336,7 @@ fun SellTradeInScreen(
                     selected = activeTab == 1,
                     onClick = {
                         activeTab = 1
-                        loadMyOffers()
+                        tradeInViewModel.fetchMyOffers()
                     },
                     text = {
                         Text(
@@ -355,7 +350,6 @@ fun SellTradeInScreen(
             }
 
             if (activeTab == 0) {
-                // --- SEKME 1: YENİ TEKLİF FORMU ---
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -363,22 +357,23 @@ fun SellTradeInScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // 1. TEKLİF TİPİ SEÇİMİ
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         listOf(
-                            "SELL" to ("Aracımı Sat" to Icons.Default.DirectionsCar),
-                            "TRADE_IN" to ("Takas Teklifi" to Icons.Default.SwapHoriz)
+                            "TRADE_IN" to ("Takas Teklifi" to Icons.Default.SwapHoriz),
+                            "SELL" to ("Aracımı Sat" to Icons.Default.DirectionsCar)
                         ).forEach { (key, meta) ->
-                            val selected = offerType == key
+                            val selected = form.offerType == key
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (selected) CarvoNavyPrimary else Color.White,
                                 border = BorderStroke(1.5.dp, if (selected) CarvoGoldAccent else CarvoBorder),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { offerType = key }
+                                    .clickable { tradeInViewModel.setOfferType(key) }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
@@ -405,14 +400,19 @@ fun SellTradeInScreen(
                         }
                     }
 
-                    // Takas İstenen Carvo Aracı Seçici (Tıklanabilir Surface + Searchable BottomSheet)
-                    if (offerType == "TRADE_IN") {
+                    // 2. HEDEF CARVO ARACI SEÇİCİ
+                    if (form.offerType == "TRADE_IN") {
+                        val targetErr = form.fieldErrors["targetVehicle"]
                         Card(
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             border = BorderStroke(
-                                width = 1.2.dp,
-                                color = if (selectedTargetVehicle != null) CarvoGoldAccent else CarvoNavyPrimary.copy(alpha = 0.4f)
+                                width = 1.4.dp,
+                                color = when {
+                                    targetErr != null -> Color(0xFFC62828)
+                                    form.targetVehicle != null -> CarvoGoldAccent
+                                    else -> CarvoNavyPrimary.copy(alpha = 0.45f)
+                                }
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -431,31 +431,23 @@ fun SellTradeInScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.SwapHoriz,
-                                        contentDescription = null,
-                                        tint = CarvoGoldAccent,
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(24.dp))
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(
-                                            text = "Takas Etmek İstediğiniz Carvo Aracı *",
-                                            color = CarvoTextSecondary,
+                                            text = "Hedef Carvo Aracı *",
+                                            color = if (targetErr != null) Color(0xFFC62828) else CarvoTextSecondary,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
-                                        val sel = selectedTargetVehicle
+                                        val sel = form.targetVehicle
                                         Text(
                                             text = if (sel != null) {
                                                 "${sel.year} ${sel.brand} ${sel.seriesModel} (${sel.plate}) — ${formatCustomerPrice(sel.price)}"
                                             } else {
-                                                "Showroom'dan araç seçmek için dokunun"
+                                                "Portföyden takas aracını seçmek için dokunun"
                                             },
                                             color = if (sel != null) CarvoNavyPrimary else CarvoTextSecondary,
                                             fontWeight = if (sel != null) FontWeight.Bold else FontWeight.Normal,
@@ -463,18 +455,17 @@ fun SellTradeInScreen(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if (targetErr != null) {
+                                            Text(targetErr, color = Color(0xFFC62828), fontSize = 11.sp)
+                                        }
                                     }
                                 }
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Araç Seç",
-                                    tint = CarvoNavyPrimary
-                                )
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Seç", tint = CarvoNavyPrimary)
                             }
                         }
                     }
 
-                    // Form Kartı
+                    // 3. TAKAS EDİLECEK ARAÇ BİLGİLERİ
                     Card(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -484,25 +475,24 @@ fun SellTradeInScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "Kendi Aracınızın Bilgileri",
-                                color = CarvoNavyPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
+                            Text("Takas Edilecek Aracınızın Bilgileri", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
-                                    value = brand,
-                                    onValueChange = { brand = it },
+                                    value = form.brand,
+                                    onValueChange = { tradeInViewModel.setBrand(it) },
                                     label = { Text("Marka *") },
+                                    isError = form.fieldErrors.containsKey("brand"),
+                                    supportingText = form.fieldErrors["brand"]?.let { err -> { Text(err) } },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
-                                    value = seriesModel,
-                                    onValueChange = { seriesModel = it },
+                                    value = form.seriesModel,
+                                    onValueChange = { tradeInViewModel.setSeriesModel(it) },
                                     label = { Text("Model *") },
+                                    isError = form.fieldErrors.containsKey("seriesModel"),
+                                    supportingText = form.fieldErrors["seriesModel"]?.let { err -> { Text(err) } },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -510,71 +500,155 @@ fun SellTradeInScreen(
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
-                                    value = year,
-                                    onValueChange = { year = it.filter { ch -> ch.isDigit() }.take(4) },
+                                    value = form.year,
+                                    onValueChange = { tradeInViewModel.setYear(it) },
                                     label = { Text("Yıl *") },
+                                    isError = form.fieldErrors.containsKey("year"),
+                                    supportingText = form.fieldErrors["year"]?.let { err -> { Text(err) } },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
-                                    value = km,
-                                    onValueChange = { km = it.filter { ch -> ch.isDigit() } },
-                                    label = { Text("Kilometre") },
+                                    value = form.km,
+                                    onValueChange = { tradeInViewModel.setKm(it) },
+                                    label = { Text("Kilometre *") },
+                                    isError = form.fieldErrors.containsKey("km"),
+                                    supportingText = form.fieldErrors["km"]?.let { err -> { Text(err) } },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = fuelType,
-                                    onValueChange = { fuelType = it },
-                                    label = { Text("Yakıt") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = transmission,
-                                    onValueChange = { transmission = it },
-                                    label = { Text("Vites") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
+                            Text("Yakıt Tipi", color = CarvoNavyPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("Benzin", "Dizel", "Hibrit", "Elektrik", "LPG").forEach { f ->
+                                    FilterChip(
+                                        selected = form.fuelType == f,
+                                        onClick = { tradeInViewModel.setFuelType(f) },
+                                        label = { Text(f, fontSize = 11.5.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CarvoNavyPrimary,
+                                            selectedLabelColor = CarvoGoldLight
+                                        )
+                                    )
+                                }
+                            }
+
+                            Text("Vites Tipi", color = CarvoNavyPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Otomatik", "Manuel", "Yarı Otomatik").forEach { t ->
+                                    FilterChip(
+                                        selected = form.transmission == t,
+                                        onClick = { tradeInViewModel.setTransmission(t) },
+                                        label = { Text(t, fontSize = 11.5.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CarvoNavyPrimary,
+                                            selectedLabelColor = CarvoGoldLight
+                                        )
+                                    )
+                                }
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
-                                    value = plate,
-                                    onValueChange = { plate = it.uppercase() },
+                                    value = form.plate,
+                                    onValueChange = { tradeInViewModel.setPlate(it) },
                                     label = { Text("Plaka") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
-                                    value = expectedPrice,
-                                    onValueChange = { expectedPrice = it.filter { ch -> ch.isDigit() } },
-                                    label = { Text("Beklenen Fiyat (₺)") },
+                                    value = form.contactPhone,
+                                    onValueChange = { tradeInViewModel.setContactPhone(it) },
+                                    label = { Text("Telefon") },
                                     singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                        }
+                    }
+
+                    // 4. HASAR / TRAMER & DEĞİŞEN / BOYALI PARÇA SEÇİMİ
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, CarvoBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Hasar / Tramer & Ekspertiz Bilgisi", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
 
                             OutlinedTextField(
-                                value = contactPhone,
-                                onValueChange = { contactPhone = it },
-                                label = { Text("İletişim Telefonu") },
+                                value = form.tramerAmount,
+                                onValueChange = { tradeInViewModel.setTramerAmount(it) },
+                                label = { Text("Tramer Hasar Tutarı (₺)") },
+                                placeholder = { Text("Yoksa 0 bırakın") },
+                                isError = form.fieldErrors.containsKey("tramer"),
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
                             )
 
+                            Text(
+                                text = "Değişen Parçalar (${form.replacedParts.size} seçili)",
+                                color = Color(0xFFC62828),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TRADE_IN_BODY_PARTS.forEach { part ->
+                                    val selected = form.replacedParts.contains(part)
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { tradeInViewModel.toggleReplacedPart(part) },
+                                        label = { Text(part, fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFFC62828),
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Boyalı Parçalar (${form.paintedParts.size} seçili)",
+                                color = Color(0xFFD97706),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TRADE_IN_BODY_PARTS.forEach { part ->
+                                    val selected = form.paintedParts.contains(part)
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { tradeInViewModel.togglePaintedPart(part) },
+                                        label = { Text(part, fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFFD97706),
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+
                             OutlinedTextField(
-                                value = damageNotes,
-                                onValueChange = { damageNotes = it },
-                                label = { Text("Hasar / Tramer / Ekspertiz Notu") },
+                                value = form.damageNotes,
+                                onValueChange = { tradeInViewModel.setDamageNotes(it) },
+                                label = { Text("Ek Ekspertiz / Açıklama Notu") },
                                 minLines = 2,
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth()
@@ -582,71 +656,104 @@ fun SellTradeInScreen(
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            val y = year.toIntOrNull()
-                            if (brand.isBlank() || seriesModel.isBlank() || y == null) {
-                                Toast.makeText(context, "Marka, model ve yıl alanları zorunludur.", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            if (offerType == "TRADE_IN" && selectedTargetVehicle == null) {
-                                Toast.makeText(context, "Lütfen takas etmek istediğiniz Carvo aracını seçin.", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            isSubmitting = true
-                            val targetV = selectedTargetVehicle
-                            val targetLabel = targetV?.let { "${it.year} ${it.brand} ${it.seriesModel} (${it.plate})" }
-                            scope.launch {
-                                try {
-                                    val res = RetrofitClient.customerApi.submitTradeInOffer(
-                                        TradeInOfferRequest(
-                                            offerType = offerType,
-                                            brand = brand.trim(),
-                                            seriesModel = seriesModel.trim(),
-                                            year = y,
-                                            km = km.toIntOrNull(),
-                                            fuelType = fuelType.trim().ifBlank { "Benzin" },
-                                            transmission = transmission.trim().ifBlank { "Otomatik" },
-                                            plate = plate.trim().ifBlank { null },
-                                            expectedPrice = expectedPrice.toDoubleOrNull(),
-                                            damageNotes = damageNotes.trim().ifBlank { null },
-                                            contactPhone = contactPhone.trim().ifBlank { null },
-                                            targetVehicleId = targetV?.id,
-                                            targetVehicleLabel = targetLabel
+                    // 5. TAHMİNİ TAKAS BEDELİ + OTOMATİK CANLI FARK HESAPLAMA
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.2.dp, CarvoGoldAccent.copy(alpha = 0.7f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Tahmini Takas Bedeli & Fark Hesabı", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+
+                            OutlinedTextField(
+                                value = form.expectedPrice,
+                                onValueChange = { tradeInViewModel.setExpectedPrice(it) },
+                                label = { Text("Aracınız İçin Talep Edilen Bedel (₺) *") },
+                                placeholder = { Text("Örn. 1250000") },
+                                isError = form.fieldErrors.containsKey("expectedPrice"),
+                                supportingText = form.fieldErrors["expectedPrice"]?.let { err -> { Text(err) } },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            val diff = form.priceDifference
+                            val targetV = form.targetVehicle
+                            val expectedD = form.expectedPriceDouble
+                            if (form.offerType == "TRADE_IN" && targetV != null && expectedD != null && diff != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = CarvoNavyPrimary,
+                                    border = BorderStroke(1.dp, CarvoGoldAccent)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Brush.horizontalGradient(listOf(CarvoNavyDark, CarvoNavyPrimary)))
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "OTOMATİK TAKAS FARK HESABI",
+                                            color = CarvoGoldAccent,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.8.sp
                                         )
-                                    )
-                                    isSubmitting = false
-                                    if (res.success) {
-                                        brand = ""
-                                        seriesModel = ""
-                                        km = ""
-                                        plate = ""
-                                        expectedPrice = ""
-                                        damageNotes = ""
-                                        selectedTargetVehicle = null
-                                        loadMyOffers()
-                                        successMessage = res.message ?: "Teklifiniz başarıyla iletildi."
-                                    } else {
-                                        Toast.makeText(context, res.message ?: "Teklif gönderilemedi.", Toast.LENGTH_LONG).show()
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Hedef Araç Satış Fiyatı", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                                            Text(formatCustomerPrice(targetV.price), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Sizin Takas Bedeliniz", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                                            Text("- ${formatCustomerPrice(expectedD)}", color = CarvoGoldLight, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        }
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val (diffTitle, diffColor) = when {
+                                                diff > 0 -> "Üzerine Ödenecek Tutar" to CarvoGoldAccent
+                                                diff < 0 -> "Alıcıya Ödenecek Fark" to Color(0xFF4ADE80)
+                                                else -> "Birebir Takas (Fark Yok)" to Color(0xFF4ADE80)
+                                            }
+                                            Text(diffTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(
+                                                text = if (diff == 0.0) "0 ₺" else formatCustomerPrice(abs(diff)),
+                                                color = diffColor,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 16.sp
+                                            )
+                                        }
                                     }
-                                } catch (e: Exception) {
-                                    isSubmitting = false
-                                    Toast.makeText(context, e.localizedMessage ?: "Bağlantı hatası", Toast.LENGTH_LONG).show()
                                 }
                             }
-                        },
-                        enabled = !isSubmitting,
+                        }
+                    }
+
+                    // 6. GÖNDER BUTONU
+                    Button(
+                        onClick = { tradeInViewModel.validateAndSubmit() },
+                        enabled = !form.isSubmitting,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     ) {
-                        if (isSubmitting) {
+                        if (form.isSubmitting) {
                             CircularProgressIndicator(color = CarvoGoldAccent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Gönderiliyor...", color = CarvoGoldLight, fontWeight = FontWeight.Bold)
                         } else {
+                            Icon(Icons.Default.Send, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (offerType == "TRADE_IN") "Takas Teklifini Gönder" else "Satış Teklifini Gönder",
+                                text = if (form.offerType == "TRADE_IN") "Takas Teklifini Gönder" else "Satış Teklifini Gönder",
                                 color = CarvoGoldLight,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -655,27 +762,26 @@ fun SellTradeInScreen(
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
             } else {
-                // --- SEKME 2: VERDİĞİM SATIŞ & TAKAS TEKLİFLERİM ---
+                // --- SEKME 2: VERDİĞİM TEKLİFLERİM ---
                 when {
-                    isLoadingOffers && myOffers.isEmpty() -> {
+                    isLoadingMyOffers && myOffers.isEmpty() -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = CarvoNavyPrimary)
                         }
                     }
                     myOffers.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize().padding(28.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(56.dp))
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text("Henüz verdiğiniz bir teklif yok", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Aracınızı satmak veya vitrindeki bir araçla takas etmek için yeni teklif oluşturabilirsiniz.",
+                                    text = "Yeni Teklif Ver sekmesinden aracınız için satış veya takas teklifi oluşturabilirsiniz.",
                                     color = CarvoTextSecondary,
                                     fontSize = 12.5.sp
                                 )
@@ -708,21 +814,22 @@ fun SellTradeInScreen(
 
 @Composable
 private fun CustomerTradeInOfferCard(
-    offer: TradeInOfferItem,
+    offer: TradeInOfferDto,
     nf: NumberFormat
 ) {
     val isTradeIn = offer.offerType.equals("TRADE_IN", ignoreCase = true)
     val (statusLabel, statusBg, statusFg) = when (offer.status.uppercase()) {
         "APPROVED" -> Triple("Onaylandı", Color(0xFFE8F5E9), Color(0xFF2E7D32))
         "REJECTED" -> Triple("Reddedildi", Color(0xFFFFEBEE), Color(0xFFC62828))
+        "COUNTER_OFFER" -> Triple("Revize Teklif", Color(0xFFFFF3E0), Color(0xFFE65100))
         "REVIEWING" -> Triple("Değerlendiriliyor", Color(0xFFE3F2FD), Color(0xFF1565C0))
-        else -> Triple("İnceleniyor", Color(0xFFFFF8E1), Color(0xFFD97706))
+        else -> Triple("Beklemede", Color(0xFFFFF8E1), Color(0xFFD97706))
     }
 
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = CarvoCardSurface),
-        border = BorderStroke(1.dp, CarvoBorder),
+        border = BorderStroke(1.dp, if (offer.status == "COUNTER_OFFER") CarvoGoldAccent else CarvoBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -771,51 +878,76 @@ private fun CustomerTradeInOfferCard(
                 Text(metaParts.joinToString(" • "), color = CarvoTextSecondary, fontSize = 12.sp)
             }
 
+            // Tramer / Değişen / Boyalı Özeti
+            val damageSummary = buildList {
+                add(if (offer.tramerAmount > 0) "Tramer: ${nf.format(offer.tramerAmount.toLong())} ₺" else "Tramer Yok")
+                if (!offer.replacedParts.isNullOrBlank()) add("Değişen: ${offer.replacedParts}")
+                if (!offer.paintedParts.isNullOrBlank()) add("Boyalı: ${offer.paintedParts}")
+            }.joinToString(" • ")
+            Text(damageSummary, color = CarvoTextSecondary, fontSize = 11.5.sp)
+
             if (offer.expectedPrice != null) {
                 Text(
-                    text = "Beklenen Fiyat: ${formatCustomerPrice(offer.expectedPrice)}",
-                    color = CarvoGoldAccent,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.5.sp
+                    text = "Talep Edilen Bedel: ${formatCustomerPrice(offer.expectedPrice)}",
+                    color = CarvoNavyPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
                 )
             }
 
             if (isTradeIn && !offer.targetVehicleLabel.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = CarvoBackground,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
+                Surface(shape = RoundedCornerShape(8.dp), color = CarvoBackground, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "İstenen Carvo Aracı: ${offer.targetVehicleLabel}",
+                            text = "Hedef Carvo Aracı: ${offer.targetVehicleLabel}",
                             color = CarvoNavyPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                        offer.priceDifference?.let { diff ->
+                            val diffLabel = when {
+                                diff > 0 -> "Üzerine Ödenecek Tutar: ${formatCustomerPrice(diff)}"
+                                diff < 0 -> "Alıcıya Ödenecek Fark: ${formatCustomerPrice(abs(diff))}"
+                                else -> "Birebir Takas (Fark Yok)"
+                            }
+                            Text(diffLabel, color = CarvoGoldAccent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
                 }
             }
 
-            if (!offer.damageNotes.isNullOrBlank()) {
-                Text(
-                    text = "Not: ${offer.damageNotes}",
-                    color = CarvoTextSecondary,
-                    fontSize = 11.5.sp
-                )
+            // Danışman Revize Fiyatı veya Yanıtı
+            if (offer.counterOfferPrice != null || !offer.consultantNote.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CarvoNavyPrimary.copy(alpha = 0.07f),
+                    border = BorderStroke(1.dp, CarvoGoldAccent.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Carvo Uzman Yanıtı${offer.reviewerName?.let { " ($it)" } ?: ""}",
+                            color = CarvoNavyPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        offer.counterOfferPrice?.let { revised ->
+                            Text(
+                                text = "Revize Takas Teklifi: ${formatCustomerPrice(revised)}",
+                                color = Color(0xFFE65100),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.5.sp
+                            )
+                        }
+                        if (!offer.consultantNote.isNullOrBlank()) {
+                            Text(offer.consultantNote, color = CarvoTextPrimary, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
 
             offer.createdAt?.take(10)?.let { dateStr ->
-                Text(
-                    text = "Başvuru Tarihi: $dateStr",
-                    color = CarvoTextSecondary,
-                    fontSize = 11.sp
-                )
+                Text("Başvuru Tarihi: $dateStr", color = CarvoTextSecondary, fontSize = 11.sp)
             }
         }
     }

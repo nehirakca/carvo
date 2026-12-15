@@ -262,7 +262,12 @@ fun AdminNotificationsScreen(
                                         val route = item.targetRoute?.trim().orEmpty()
                                         val isApproval = group.topic == NotificationTopic.APPROVAL ||
                                             item.category.equals("APPROVAL", ignoreCase = true)
+                                        val isTradeIn = group.topic == NotificationTopic.TRADE_IN ||
+                                            item.category.equals("TRADE_IN", ignoreCase = true) ||
+                                            item.title.contains("Takas", ignoreCase = true) ||
+                                            item.title.contains("Satış Teklifi", ignoreCase = true)
                                         when {
+                                            isTradeIn || route == "trade_in_offers" -> onNavigate("trade_in_offers")
                                             route.startsWith("vehicle_detail/") -> onNavigate(route)
                                             isApproval && !item.relatedId.isNullOrBlank() -> onNavigate("vehicle_detail/${item.relatedId}")
                                             route.isNotBlank() -> onNavigate(route)
