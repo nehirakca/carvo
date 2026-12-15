@@ -764,19 +764,37 @@ private fun CustomerShowroomVehicleCard(
                         onClick = onDetail,
                         border = BorderStroke(1.dp, CarvoNavyPrimary),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Detayları İncele", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Detayları İncele",
+                            color = CarvoNavyPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Button(
                         onClick = onBookAppointment,
                         colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.EventAvailable, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Randevu Al", color = CarvoGoldLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Randevu Al",
+                            color = CarvoGoldLight,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

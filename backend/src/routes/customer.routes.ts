@@ -612,7 +612,23 @@ router.get('/vehicles/:id/tours', optionalAuth, async (req: AuthenticatedRequest
   }
 });
 
-// 13. POST /api/customer/trade-in-offer
+// 13. GET /api/customer/trade-in-offers
+// Giriş yapan müşterinin verdiği tüm satış & takas tekliflerini listeler
+router.get('/trade-in-offers', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const offers = await prisma.tradeInOffer.findMany({
+      where: { user_id: userId },
+      orderBy: { created_at: 'desc' },
+    });
+    return sendSuccess(res, offers, `${offers.length} satış/takas teklifi listelendi`);
+  } catch (error: any) {
+    console.error('List trade-in offers error:', error);
+    return sendError(res, 'Teklifler alınamadı: ' + error.message, 500);
+  }
+});
+
+// 13.1 POST /api/customer/trade-in-offer
 // Müşteri "Aracımı Sat / Takas Teklifi Ver" başvurusu
 router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -630,6 +646,7 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
       expected_price,
       damage_notes,
       contact_phone,
+      target_vehicle_id,
       target_vehicle_label,
     } = req.body || {};
 
@@ -637,7 +654,44 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
       return sendError(res, 'Marka, model ve yıl alanları zorunludur.', 400);
     }
 
-    const isTradeIn = String(offer_type || 'SELL').toUpperCase() === 'TRADE_IN';
+    const normalizedType = String(offer_type || 'SELL').toUpperCase() === 'TRADE_IN' ? 'TRADE_IN' : 'SELL';
+    const isTradeIn = normalizedType === 'TRADE_IN';
+
+    let resolvedTargetLabel = target_vehicle_label ? String(target_vehicle_label).trim() : null;
+    const resolvedTargetId = target_vehicle_id ? String(target_vehicle_id).trim() : null;
+    if (isTradeIn && resolvedTargetId && !resolvedTargetLabel) {
+      const targetV = await prisma.vehicle.findUnique({
+        where: { id: resolvedTargetId },
+        select: { year: true, brand: true, series_model: true, plate: true },
+      });
+      if (targetV) {
+        resolvedTargetLabel = `${targetV.year} ${targetV.brand} ${targetV.series_model} (${targetV.plate})`;
+      }
+    }
+
+    const createdOffer = await prisma.tradeInOffer.create({
+      data: {
+        user_id: userId,
+        offer_type: normalizedType,
+        brand: String(brand).trim(),
+        series_model: String(series_model).trim(),
+        year: Number(year),
+        km: km !== undefined && km !== null && km !== '' ? Number(km) : null,
+        fuel_type: fuel_type ? String(fuel_type).trim() : 'Benzin',
+        transmission: transmission ? String(transmission).trim() : 'Otomatik',
+        plate: plate ? String(plate).trim().toUpperCase() : null,
+        expected_price:
+          expected_price !== undefined && expected_price !== null && expected_price !== ''
+            ? Number(expected_price)
+            : null,
+        damage_notes: damage_notes ? String(damage_notes).trim() : null,
+        contact_phone: contact_phone ? String(contact_phone).trim() : user?.phone || null,
+        target_vehicle_id: isTradeIn ? resolvedTargetId : null,
+        target_vehicle_label: isTradeIn ? resolvedTargetLabel : null,
+        status: 'PENDING',
+      },
+    });
+
     const title = isTradeIn
       ? `Yeni Takas Teklifi: ${year} ${brand} ${series_model}`
       : `Yeni Araç Satış Teklifi: ${year} ${brand} ${series_model}`;
@@ -646,7 +700,7 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
     const kmText = km ? `${Number(km).toLocaleString('tr-TR')} km` : '-';
     const phoneText = contact_phone || user?.phone || '-';
     const senderName = user?.full_name || 'Carvo Müşteri';
-    const targetText = isTradeIn && target_vehicle_label ? ` | Takas İstenen: ${target_vehicle_label}` : '';
+    const targetText = isTradeIn && resolvedTargetLabel ? ` | Takas İstenen: ${resolvedTargetLabel}` : '';
     const damageText = damage_notes ? ` | Not: ${damage_notes}` : '';
 
     const message = `${senderName} (${phoneText}) — ${year} ${brand} ${series_model} (${plate || 'Plakasız'}, ${kmText}, ${fuel_type || 'Benzin'}/${transmission || 'Otomatik'}) | Beklenti: ${priceText}${targetText}${damageText}`;
@@ -657,12 +711,14 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
           target_role: 'ADMIN',
           title,
           message,
+          category: 'INFO',
           is_read: false,
         },
         {
           target_role: 'CONSULTANT',
           title,
           message,
+          category: 'INFO',
           is_read: false,
         },
       ],
@@ -670,10 +726,10 @@ router.post('/trade-in-offer', authenticateToken, async (req: AuthenticatedReque
 
     return sendSuccess(
       res,
-      { submitted: true, title, message },
+      { submitted: true, offer: createdOffer, title, message },
       isTradeIn
-        ? 'Takas teklifiniz Carvo uzman ekibine iletildi! En kısa sürede sizinle iletişime geçilecektir.'
-        : 'Araç satış teklifiniz Carvo uzman ekibine iletildi! En kısa sürede değerleme dönüşü yapılacaktır.',
+        ? 'Takas teklifiniz Carvo uzman ekibine iletildi! Tekliflerim sekmesinden takip edebilirsiniz.'
+        : 'Araç satış teklifiniz Carvo uzman ekibine iletildi! Tekliflerim sekmesinden takip edebilirsiniz.',
       201
     );
   } catch (error: any) {

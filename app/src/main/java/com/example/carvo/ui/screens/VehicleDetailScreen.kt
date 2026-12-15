@@ -24,11 +24,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.carvo.data.api.NetworkConfig
 import com.example.carvo.data.api.RetrofitClient
 import com.example.carvo.data.model.UpdateConsultantVehicleRequest
+import com.example.carvo.data.model.Vehicle
 import com.example.carvo.data.model.VehicleDocumentItem
 import com.example.carvo.data.model.VehicleTours360Response
 import com.example.carvo.data.util.DocumentOpenHelper
@@ -79,14 +81,22 @@ fun VehicleDetailScreen(
     var showEditListingDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var isDeletingListing by remember { mutableStateOf(false) }
+    var isApprovingListing by remember { mutableStateOf(false) }
+    var fetchedVehicle by remember(vehicleId) { mutableStateOf<Vehicle?>(null) }
 
-    val vehicle = remember(vehicles, vehicleId) {
-        vehicles.find { it.id == vehicleId }
+    val vehicle = remember(vehicles, fetchedVehicle, vehicleId) {
+        fetchedVehicle ?: vehicles.find { it.id == vehicleId }
     }
 
     LaunchedEffect(vehicleId) {
         if (vehicles.none { it.id == vehicleId }) {
             viewModel.fetchVehicles()
+        }
+        runCatching {
+            val res = RetrofitClient.vehicleApi.getVehicleById(vehicleId)
+            if (res.success && res.data != null) {
+                fetchedVehicle = res.data
+            }
         }
     }
 
@@ -750,10 +760,35 @@ fun VehicleDetailScreen(
             )
         },
         bottomBar = {
+            val isPendingApproval = vehicle.status.equals("PENDING_APPROVAL", ignoreCase = true)
+            fun handleApproveFromDetail() {
+                if (isApprovingListing) return
+                scope.launch {
+                    isApprovingListing = true
+                    try {
+                        val res = RetrofitClient.adminApi.approveVehicle(vehicle.id)
+                        if (res.success) {
+                            fetchedVehicle = vehicle.copy(status = "ACTIVE")
+                            viewModel.fetchVehicles()
+                            Toast.makeText(context, "İlan onaylandı ve vitrinde yayına alındı!", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, res.message ?: "İlan onaylanamadı.", Toast.LENGTH_LONG).show()
+                        }
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.localizedMessage ?: "Onaylama hatası", Toast.LENGTH_LONG).show()
+                    } finally {
+                        isApprovingListing = false
+                    }
+                }
+            }
+
             Surface(color = CarvoNavyPrimary, tonalElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isCustomer) {
@@ -761,55 +796,145 @@ fun VehicleDetailScreen(
                             onClick = { openDirections() },
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyLight),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Default.Directions, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Yol Tarifi", color = CarvoCardSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Icon(Icons.Default.Directions, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Yol Tarifi",
+                                color = CarvoCardSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         Button(
                             onClick = { onNavigateToAppointment(vehicle.id) },
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.3f).height(48.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1.25f).heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Default.EventAvailable, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.EventAvailable, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Randevu Al",
+                                color = CarvoNavyDark,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else if (isAdmin && isPendingApproval) {
+                        Button(
+                            onClick = onNavigateToPortfolio,
+                            colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyLight),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(0.95f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Portföy",
+                                color = CarvoCardSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Button(
+                            onClick = { handleApproveFromDetail() },
+                            enabled = !isApprovingListing,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1.35f).heightIn(min = 48.dp)
+                        ) {
+                            if (isApprovingListing) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            } else {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                            }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Randevu Talebi Al", color = CarvoNavyDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(
+                                text = if (isApprovingListing) "Onaylanıyor..." else "İlanı Onayla",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     } else if (isAdmin) {
                         Button(
                             onClick = onNavigateToPortfolio,
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyLight),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Stok Yönetimi", color = CarvoCardSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Icon(Icons.Default.Tune, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Stok Yönetimi",
+                                color = CarvoCardSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         Button(
                             onClick = onNavigateToContract,
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.2f).height(48.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1.15f).heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Default.Description, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sözleşme Hazırla", color = CarvoNavyDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Icon(Icons.Default.Description, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Sözleşme Hazırla",
+                                color = CarvoNavyDark,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     } else {
                         Button(
                             onClick = onNavigateToContract,
                             colors = ButtonDefaults.buttonColors(containerColor = CarvoGoldAccent),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Default.Description, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Description, contentDescription = null, tint = CarvoNavyDark, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sözleşme Hazırla", color = CarvoNavyDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(
+                                text = "Sözleşme Hazırla",
+                                color = CarvoNavyDark,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -842,6 +967,75 @@ fun VehicleDetailScreen(
                 statusColor = statusColor,
                 onOpenFullscreen = { index -> fullscreenMediaIndex = index }
             )
+
+            // 1.5 YÖNETİCİ İLAN ONAY KARTI (Sadece ADMIN + PENDING_APPROVAL ilanda görünür)
+            if (isAdmin && vehicle.status.equals("PENDING_APPROVAL", ignoreCase = true)) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 14.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                    border = BorderStroke(1.2.dp, Color(0xFFF59E0B))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Yönetici Onayı Bekleyen İlan", color = CarvoNavyPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("İlan detaylarını inceledikten sonra tek dokunuşla vitrinde yayına alabilirsiniz.", color = Color(0xFF78350F), fontSize = 11.5.sp)
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                if (isApprovingListing) return@Button
+                                scope.launch {
+                                    isApprovingListing = true
+                                    try {
+                                        val res = RetrofitClient.adminApi.approveVehicle(vehicle.id)
+                                        if (res.success) {
+                                            fetchedVehicle = vehicle.copy(status = "ACTIVE")
+                                            viewModel.fetchVehicles()
+                                            Toast.makeText(context, "İlan onaylandı ve vitrinde yayına alındı!", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            Toast.makeText(context, res.message ?: "İlan onaylanamadı.", Toast.LENGTH_LONG).show()
+                                        }
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.localizedMessage ?: "Onaylama hatası", Toast.LENGTH_LONG).show()
+                                    } finally {
+                                        isApprovingListing = false
+                                    }
+                                }
+                            },
+                            enabled = !isApprovingListing,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isApprovingListing) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            } else {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isApprovingListing) "Onaylanıyor..." else "İlanı Onayla ve Yayına Al",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
 
             // 2. FİYAT & BAŞLIK KARTI
             Card(
@@ -1010,10 +1204,21 @@ fun VehicleDetailScreen(
                             Text("${vehicle.locationDistrict ?: "Maslak"}, ${vehicle.locationCity ?: "İstanbul"}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CarvoNavyPrimary)
                             Text(vehicle.locationAddress ?: "Carvo Showroom Güvencesiyle", fontSize = 11.sp, color = CarvoTextSecondary)
                         }
-                        OutlinedButton(onClick = { openDirections() }, shape = RoundedCornerShape(10.dp)) {
-                            Icon(Icons.Default.Directions, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
+                        OutlinedButton(
+                            onClick = { openDirections() },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Directions, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Yol Tarifi", fontSize = 11.sp, color = CarvoNavyPrimary, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Yol Tarifi",
+                                fontSize = 11.5.sp,
+                                color = CarvoNavyPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
 
@@ -1278,22 +1483,31 @@ fun VehicleDetailScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (isCustomer) {
                                 OutlinedButton(
                                     onClick = onNavigateToMessages,
                                     border = BorderStroke(1.dp, CarvoNavyPrimary),
                                     shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Chat,
                                         contentDescription = null,
                                         tint = CarvoNavyPrimary,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Mesaj Gönder", color = CarvoNavyPrimary, fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Mesaj Gönder",
+                                        color = CarvoNavyPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             } else {
                                 OutlinedButton(
@@ -1302,22 +1516,40 @@ fun VehicleDetailScreen(
                                         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
                                     },
                                     shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Phone, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Danışmanı Ara", color = CarvoNavyPrimary, fontSize = 12.sp)
+                                    Icon(Icons.Default.Phone, contentDescription = null, tint = CarvoNavyPrimary, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Danışmanı Ara",
+                                        color = CarvoNavyPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                             Button(
                                 onClick = { onNavigateToAppointment(vehicle.id) },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Randevu Planla", color = CarvoCardSurface, fontSize = 12.sp)
+                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Randevu Planla",
+                                    color = CarvoCardSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

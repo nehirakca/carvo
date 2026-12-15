@@ -331,6 +331,7 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
           title: 'Yeni İlan Onayı Bekliyor',
           message: `${req.user?.full_name || 'Danışman'}, ${cleanPlate} plakalı ${brand} ${series_model} ilanını onayınıza gönderdi.`,
           category: 'APPROVAL',
+          target_route: `vehicle_detail/${newVehicle.id}`,
           related_id: newVehicle.id,
         },
       });

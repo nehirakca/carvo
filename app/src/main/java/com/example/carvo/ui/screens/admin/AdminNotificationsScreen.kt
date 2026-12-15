@@ -180,7 +180,9 @@ fun AdminNotificationsScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
                                     border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f)),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onNavigate("vehicle_detail/${pending.vehicleId}") }
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -207,17 +209,24 @@ fun AdminNotificationsScreen(
                                                 fontSize = 12.sp,
                                                 color = Color(0xFF78350F)
                                             )
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = "İlan detayını incelemek için dokunun →",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = CarvoNavyPrimary
+                                            )
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Button(
                                             onClick = { adminViewModel.approveVehicle(pending.vehicleId) },
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                             shape = RoundedCornerShape(10.dp)
                                         ) {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Onayla", fontSize = 12.sp)
+                                            Text("Onayla", fontSize = 12.sp, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -250,8 +259,15 @@ fun AdminNotificationsScreen(
                                     topic = group.topic,
                                     onClick = {
                                         if (!item.isRead) adminViewModel.markNotificationRead(item.id)
-                                        item.targetRoute?.let { route ->
-                                            if (route.isNotBlank()) onNavigate(route)
+                                        val route = item.targetRoute?.trim().orEmpty()
+                                        val isApproval = group.topic == NotificationTopic.APPROVAL ||
+                                            item.category.equals("APPROVAL", ignoreCase = true)
+                                        when {
+                                            route.startsWith("vehicle_detail/") -> onNavigate(route)
+                                            isApproval && !item.relatedId.isNullOrBlank() -> onNavigate("vehicle_detail/${item.relatedId}")
+                                            route.isNotBlank() -> onNavigate(route)
+                                            !item.relatedId.isNullOrBlank() && item.title.contains("İlan", ignoreCase = true) ->
+                                                onNavigate("vehicle_detail/${item.relatedId}")
                                         }
                                     }
                                 )

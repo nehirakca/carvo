@@ -31,8 +31,13 @@ async function ensurePublicBucket(): Promise<void> {
       },
     });
 
+    if (checkRes.ok) {
+      bucketChecked = true;
+      return;
+    }
+
     if (checkRes.status === 404 || checkRes.status === 400) {
-      await fetch(`${url}/storage/v1/bucket`, {
+      const createRes = await fetch(`${url}/storage/v1/bucket`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${serviceKey}`,
@@ -45,8 +50,16 @@ async function ensurePublicBucket(): Promise<void> {
           public: true,
         }),
       });
+      if (createRes.ok || createRes.status === 409) {
+        bucketChecked = true;
+      } else {
+        const body = await createRes.text().catch(() => '');
+        console.error(`Supabase bucket create failed (${createRes.status}): ${body}`);
+      }
+    } else {
+      const body = await checkRes.text().catch(() => '');
+      console.error(`Supabase bucket check failed (${checkRes.status}): ${body}`);
     }
-    bucketChecked = true;
   } catch (err) {
     console.warn('Supabase bucket check warning:', err);
   }

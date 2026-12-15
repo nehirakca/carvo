@@ -17,6 +17,7 @@ import com.example.carvo.data.model.MessageThreadDetailResponse
 import com.example.carvo.data.model.MessageThreadsResponse
 import com.example.carvo.data.model.SavedSearchItem
 import com.example.carvo.data.model.SendDirectMessageRequest
+import com.example.carvo.data.model.TradeInOfferItem
 import com.example.carvo.data.model.TradeInOfferRequest
 import com.example.carvo.data.model.UnreadCountResponse
 import com.example.carvo.data.model.UpdateSavedSearchRequest
@@ -151,6 +152,9 @@ interface CustomerApi {
     suspend fun getVehicleTours(
         @Path("id") id: String
     ): ApiResponse<VehicleTours360Response>
+
+    @GET("customer/trade-in-offers")
+    suspend fun getTradeInOffers(): ApiResponse<List<TradeInOfferItem>>
 
     @POST("customer/trade-in-offer")
     suspend fun submitTradeInOffer(

@@ -348,3 +348,26 @@ model VehicleDocument {
   @@index([vehicle_id], map: "idx_vehicle_documents_vehicle")
   @@map("vehicle_documents")
 }
+
+model TradeInOffer {
+  id                   String   @id @default(uuid())
+  user_id              String
+  offer_type           String   @default("SELL") // SELL | TRADE_IN
+  brand                String
+  series_model         String
+  year                 Int
+  km                   Int?
+  fuel_type            String?  @default("Benzin")
+  transmission         String?  @default("Otomatik")
+  plate                String?
+  expected_price       Float?
+  damage_notes         String?
+  contact_phone        String?
+  target_vehicle_id    String?
+  target_vehicle_label String?
+  status               String   @default("PENDING") // PENDING | REVIEWING | APPROVED | REJECTED
+  created_at           DateTime @default(now())
+
+  @@index([user_id], map: "idx_trade_in_offers_user")
+  @@map("trade_in_offers")
+}

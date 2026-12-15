@@ -264,19 +264,37 @@ fun CustomerFavoritesScreen(
                                                 onClick = { onNavigateToVehicleDetail(vehicle.id) },
                                                 border = BorderStroke(1.dp, CarvoNavyPrimary),
                                                 shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("Detay", color = CarvoNavyPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = "Detay",
+                                                    color = CarvoNavyPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
                                             Button(
                                                 onClick = { onNavigateToAppointment(vehicle.id) },
                                                 colors = ButtonDefaults.buttonColors(containerColor = CarvoNavyPrimary),
                                                 shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                                 modifier = Modifier.weight(1.3f)
                                             ) {
                                                 Icon(Icons.Default.EventAvailable, contentDescription = null, tint = CarvoGoldAccent, modifier = Modifier.size(15.dp))
                                                 Spacer(modifier = Modifier.width(5.dp))
-                                                Text("Test Sürüşü Al", color = CarvoGoldLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = "Test Sürüşü Al",
+                                                    color = CarvoGoldLight,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
                                         }
                                     }

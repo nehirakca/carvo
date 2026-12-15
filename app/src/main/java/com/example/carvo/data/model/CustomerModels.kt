@@ -200,5 +200,26 @@ data class TradeInOfferRequest(
     @SerializedName("expected_price") val expectedPrice: Double? = null,
     @SerializedName("damage_notes") val damageNotes: String? = null,
     @SerializedName("contact_phone") val contactPhone: String? = null,
+    @SerializedName("target_vehicle_id") val targetVehicleId: String? = null,
     @SerializedName("target_vehicle_label") val targetVehicleLabel: String? = null
+)
+
+data class TradeInOfferItem(
+    @SerializedName("id") val id: String,
+    @SerializedName("user_id") val userId: String = "",
+    @SerializedName("offer_type") val offerType: String = "SELL",
+    @SerializedName("brand") val brand: String = "",
+    @SerializedName("series_model") val seriesModel: String = "",
+    @SerializedName("year") val year: Int = 2022,
+    @SerializedName("km") val km: Int? = null,
+    @SerializedName("fuel_type") val fuelType: String? = null,
+    @SerializedName("transmission") val transmission: String? = null,
+    @SerializedName("plate") val plate: String? = null,
+    @SerializedName("expected_price") val expectedPrice: Double? = null,
+    @SerializedName("damage_notes") val damageNotes: String? = null,
+    @SerializedName("contact_phone") val contactPhone: String? = null,
+    @SerializedName("target_vehicle_id") val targetVehicleId: String? = null,
+    @SerializedName("target_vehicle_label") val targetVehicleLabel: String? = null,
+    @SerializedName("status") val status: String = "PENDING",
+    @SerializedName("created_at") val createdAt: String? = null
 )

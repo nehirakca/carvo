@@ -356,7 +356,7 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
             title: 'Yeni İlan Onayı Bekliyor',
             message: notifMessage,
             category: 'APPROVAL',
-            target_route: 'portfolio',
+            target_route: `vehicle_detail/${created.id}`,
             related_id: created.id,
           })),
         });
@@ -367,7 +367,7 @@ router.post('/vehicles', async (req: AuthenticatedRequest, res: Response) => {
             title: 'Yeni İlan Onayı Bekliyor',
             message: notifMessage,
             category: 'APPROVAL',
-            target_route: 'portfolio',
+            target_route: `vehicle_detail/${created.id}`,
             related_id: created.id,
           },
         });
